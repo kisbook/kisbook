@@ -1,9 +1,9 @@
-# Godoo
+# Kisbook
 
 **A high-concurrency, statically typed Go backend for Odoo — with Odoo's
 battle-tested OWL web client, QWeb, views and menus left intact.**
 
-Godoo replaces Odoo's Python runtime and ORM with Go. It implements Odoo's
+Kisbook replaces Odoo's Python runtime and ORM with Go. It implements Odoo's
 RPC contracts (`call_kw`, `call_button`, `get_views`, `load_menus`,
 `action/load`, session lifecycle) so the stock Odoo Web Client runs against
 it unchanged, while model logic is written as statically typed Go values
@@ -21,7 +21,7 @@ docs are in [`docs/develop.md`](docs/develop.md), known gaps in
 
 ## Principles
 
-- **One database.** The Go server uses its own database (`godoo_backend`)
+- **One database.** The Go server uses its own database (`kisbook_backend`)
   exclusively — one database per server, created at boot if missing.
 - **No dynamic features, no Python anywhere.** No `eval`/`exec` of Python
   strings — features that inherently need it (server-action code, stored
@@ -68,9 +68,9 @@ psql --version    # PostgreSQL 16 client
 # Start it if not already running (Homebrew on macOS/Linux):
 brew services start postgresql@16
 
-# One-time: create the godoo role (the server creates the
-# godoo_backend database itself at boot)
-psql -h 127.0.0.1 -U postgres -c "CREATE ROLE godoo LOGIN PASSWORD '123' CREATEDB;"
+# One-time: create the kisbook role (the server creates the
+# kisbook_backend database itself at boot)
+psql -h 127.0.0.1 -U postgres -c "CREATE ROLE kisbook LOGIN PASSWORD '123' CREATEDB;"
 ```
 
 ### 2. Redis (sessions)
@@ -78,44 +78,44 @@ psql -h 127.0.0.1 -U postgres -c "CREATE ROLE godoo LOGIN PASSWORD '123' CREATED
 ```bash
 # Create + start (first time). AOF persistence so sessions survive
 # Redis restarts:
-docker run -d --name godoo-redis --restart unless-stopped \
-  -p 127.0.0.1:6379:6379 -v godoo-redis-data:/data \
+docker run -d --name kisbook-redis --restart unless-stopped \
+  -p 127.0.0.1:6379:6379 -v kisbook-redis-data:/data \
   redis:7-alpine redis-server --appendonly yes
 
 # Start / stop / restart an existing container later:
-docker start godoo-redis
-docker stop godoo-redis
-docker restart godoo-redis
+docker start kisbook-redis
+docker stop kisbook-redis
+docker restart kisbook-redis
 
 # Verify:
-docker exec godoo-redis redis-cli ping    # PONG
+docker exec kisbook-redis redis-cli ping    # PONG
 ```
 
 If Redis is unreachable at boot the server fails fast with a clear error
 rather than silently losing sessions.
 
-### 3. Godoo
+### 3. Kisbook
 
 ```bash
 cd src
 
 # Foreground (Ctrl+C to stop); first boot pre-generates asset
 # bundles (~5-10 s):
-go run ./cmd/server -c console.conf -d godoo_backend
+go run ./cmd/server -c console.conf -d kisbook_backend
 
 # …or background with a log file:
-nohup go run ./cmd/server -c console.conf -d godoo_backend \
-  > /tmp/opencode/godoo-redis.log 2>&1 &
+nohup go run ./cmd/server -c console.conf -d kisbook_backend \
+  > /tmp/opencode/kisbook-redis.log 2>&1 &
 
 # …or compiled binary:
-go build -o godoo ./cmd/server && ./godoo -c console.conf -d godoo_backend
+go build -o kisbook ./cmd/server && ./kisbook -c console.conf -d kisbook_backend
 ```
 
 Verify and open the client:
 
 ```bash
 curl http://127.0.0.1:8070/health
-# {"database":"godoo_backend","port":8070,"status":"ok"}
+# {"database":"kisbook_backend","port":8070,"status":"ok"}
 ```
 
 Open http://localhost:8070 — the bare `/` redirects to the login page
@@ -136,7 +136,7 @@ variables** (`src/console.conf`):
 | Key | Default | Meaning |
 |---|---|---|
 | `db_host` / `db_port` | `127.0.0.1` / `5432` | PostgreSQL |
-| `db_user` / `db_password` | `godoo` / `123` (dev) | DB role |
+| `db_user` / `db_password` | `kisbook` / `123` (dev) | DB role |
 | `http_port` | `8070` | HTTP listen port |
 | `redis_host` / `redis_port` / `redis_password` | `127.0.0.1` / `6379` / — | Session store |
 | `log_level` | `info` | `debug` shows per-request logs |
@@ -162,12 +162,12 @@ cmd/server ── boot: config → DB ensure → schema → DiscoverModules → 
    └── internal/auth        pbkdf2 password hashing
         │
         ▼
-PostgreSQL (godoo_records / godoo_counters / godoo_sequences)     Redis (sessions)
+PostgreSQL (kisbook_records / kisbook_counters / kisbook_sequences)     Redis (sessions)
 ```
 
 ### ORM (`src/internal/orm`)
 
-File layout follows the `orm-godoo` prototype:
+File layout follows the `orm-kisbook` prototype:
 
 | File | Contents |
 |---|---|
@@ -208,7 +208,7 @@ func subtotal(r Rec) any { return r.Num("qty") * r.Num("price_unit") }
 ```json
 // addons/simple_task/manifest.json
 { "name": "simple_task", "depends": ["base"],
-  "modules": ["simple_task"], "package": "godoo/addons/simple_task",
+  "modules": ["simple_task"], "package": "kisbook/addons/simple_task",
   "data": ["views/simple_task_views.xml"], "demo": ["data/demo_data.xml"] }
 ```}
 
@@ -233,7 +233,7 @@ tutorial + API reference: [`docs/develop.md`](docs/develop.md).
 ### Storage design
 
 Records are stored generically as JSONB
-(`godoo_records(model, id, data)`, plus counter/sequence tables) behind the
+(`kisbook_records(model, id, data)`, plus counter/sequence tables) behind the
 `orm.Store` interface, instead of one SQL table per model. This keeps the
 registry-driven schema trivially in sync with composed models, at the cost
 of SQL-level querying — domains are currently compiled and evaluated in Go
@@ -268,7 +268,7 @@ cd src
 
 # Day-to-day checks against a running server:
 curl http://127.0.0.1:8070/health
-tail -f /tmp/opencode/godoo-redis.log   # if started via nohup (see Quick start)
+tail -f /tmp/opencode/kisbook-redis.log   # if started via nohup (see Quick start)
 
 go vet ./...
 go test ./...     # 91 test functions (+1 build-tagged contract test); store/session integration tests use local PG + Redis

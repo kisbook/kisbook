@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Godoo full check gate (F7.1/F7.5/F7.6):
+# Kisbook full check gate (F7.1/F7.5/F7.6):
 #   gofmt -> go vet -> go test -> integration (PG/Redis, non-skipping)
 #   -> genassets freshness -> contract comparison (if servers up)
 #   -> headless smoke (if chromium available)
@@ -9,9 +9,9 @@
 #
 # Env knobs:
 #   CHECK_STRICT=1            skips become failures
-#   GODOO_BASE_URL            smoke target (default http://127.0.0.1:8070)
-#   GODOO_CONTRACT_GODOO      contract Godoo base (default http://127.0.0.1:8070)
-#   GODOO_CONTRACT_PYTHON     contract Python base (default http://127.0.0.1:8069)
+#   KISBOOK_BASE_URL            smoke target (default http://127.0.0.1:8070)
+#   KISBOOK_CONTRACT_KISBOOK      contract Kisbook base (default http://127.0.0.1:8070)
+#   KISBOOK_CONTRACT_PYTHON     contract Python base (default http://127.0.0.1:8069)
 #   CHROMIUM_BIN              chromium/headless-shell binary path
 set -uo pipefail
 
@@ -52,7 +52,7 @@ run "go vet" go vet ./...
 run "go test (unit + in-memory)" go test ./...
 
 step "integration tests (PostgreSQL + Redis required)"
-if GODOO_REQUIRE_INTEGRATION=1 go test ./internal/store/ ./internal/session/ -count=1; then
+if KISBOOK_REQUIRE_INTEGRATION=1 go test ./internal/store/ ./internal/session/ -count=1; then
   echo ok
 else
   printf 'FAILED: integration tests (is PostgreSQL on 127.0.0.1:5432 and Redis on 127.0.0.1:6379 up?)\n'
@@ -66,14 +66,14 @@ else
   warn_skip "no libsass python found; skipping genassets -check (install reference venv or python3+libsass, then: go run ./cmd/genassets)"
 fi
 
-step "contract comparison (Godoo vs Python reference)"
-if curl -fsS -m 3 "${GODOO_CONTRACT_GODOO:-http://127.0.0.1:8070}/web/login" >/dev/null 2>&1 &&
-   curl -fsS -m 3 "${GODOO_CONTRACT_PYTHON:-http://127.0.0.1:8069}/web/login" >/dev/null 2>&1; then
+step "contract comparison (Kisbook vs Python reference)"
+if curl -fsS -m 3 "${KISBOOK_CONTRACT_KISBOOK:-http://127.0.0.1:8070}/web/login" >/dev/null 2>&1 &&
+   curl -fsS -m 3 "${KISBOOK_CONTRACT_PYTHON:-http://127.0.0.1:8069}/web/login" >/dev/null 2>&1; then
   run "contract tests" go test -tags contract ./tests/contract/ -count=1 -v \
-    -contract.godoo="${GODOO_CONTRACT_GODOO:-http://127.0.0.1:8070}" \
-    -contract.python="${GODOO_CONTRACT_PYTHON:-http://127.0.0.1:8069}"
+    -contract.kisbook="${KISBOOK_CONTRACT_KISBOOK:-http://127.0.0.1:8070}" \
+    -contract.python="${KISBOOK_CONTRACT_PYTHON:-http://127.0.0.1:8069}"
 else
-  warn_skip "contract servers not both reachable (Godoo :8070 + Python :8069/web/login); skipping"
+  warn_skip "contract servers not both reachable (Kisbook :8070 + Python :8069/web/login); skipping"
 fi
 
 step "headless smoke"

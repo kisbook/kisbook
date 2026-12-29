@@ -1,4 +1,4 @@
-# Godoo — framework plan: what's still missing
+# Kisbook — framework plan: what's still missing
 
 _Generated 2026-12-28 from an audit of the framework layer
 (`src/internal/orm|store|webroutes|session|assets|config`, `src/cmd/server`,
@@ -27,8 +27,8 @@ domain/context expressions), reboot to change the module set.
 | **Module system / data lifecycle** | `Manifest` has no `data`/`demo` lists and no version/category/application metadata. There is no generic XML/CSV data loader (hand-written `Seed()` per addon; natural-key skip instead of xmlid upsert, so data edits do not apply on reboot); no `noupdate`. `cmd/server/main.go` hardcodes the addon import, install list, and `Seed` call. No lifecycle hooks, `auto_install`, or module-state transitions. Xmlid loose ends: orphan cleanup on unlink, DB unique index on `(module, name)`, xmlids for Go-seeded metadata records, and **import by external ID** (`load`/`_load_records`) are unimplemented (export exists). |
 | **Web / RPC completeness** | No import endpoints. No binary attachments (`/web/content` missing; `/web/image` serves a placeholder PNG). `action/load` handles `ir.actions.act_window` only (no `act_url`/`act_client` dispatch; no report/server actions). Stored action `domain`/`context` are rejected unless empty. Onchange has no registration builder, fakes new-record id `0`, and always returns empty domain/warning. `fields_get` always sends `domain: []` and never emits field `domain`/`context`/`groups`/`help`. `copy` ignores `copy=False`. A custom `name_get` is not consulted by serialization paths. |
 | **Platform services** | No realtime bus/websocket, no cron workers, no mail/templates, no PDF reports (server-side QWeb subset + rendering), no HTTP controller registry for addons, no per-addon asset contribution (bundles are a hardcoded transcription of the `web` module). |
-| **Assets / build** ⚠️ | SCSS compilation shells out to libsass **via the Python reference venv** (`internal/assets` searches upward for `venv/odoo-core/bin/python`) — a runtime dependency on the Python tree Godoo replaces, with a bootstrap-CSS fallback. The copied web static tree (~49 MB) is untrimmed. |
-| **Ops / verification** | No persistent regression harness in-repo (API contract tests vs the Python :8069 reference and headless-browser smoke checks exist only as ad-hoc probes — `../PLAN.md` §3.6). `godoo_schema_version` exists as a marker but there is no migration story if the store schema evolves. Phase-7 acceptance gates in `../TODO.md` remain unchecked. |
+| **Assets / build** ⚠️ | SCSS compilation shells out to libsass **via the Python reference venv** (`internal/assets` searches upward for `venv/odoo-core/bin/python`) — a runtime dependency on the Python tree Kisbook replaces, with a bootstrap-CSS fallback. The copied web static tree (~49 MB) is untrimmed. |
+| **Ops / verification** | No persistent regression harness in-repo (API contract tests vs the Python :8069 reference and headless-browser smoke checks exist only as ad-hoc probes — `../PLAN.md` §3.6). `kisbook_schema_version` exists as a marker but there is no migration story if the store schema evolves. Phase-7 acceptance gates in `../TODO.md` remain unchecked. |
 
 ## Ordering rationale
 
@@ -142,7 +142,7 @@ Must land before the `sale` business module.
 > build-time CSS pre-generation; trim `tests/`+`lib/qunit/` approved
 > (`lib/ace` kept pending browser verification); harness home
 > `scripts/check.sh` + `src/tests/contract`; Chromium installed
-> user-locally (`~/opt/godoo-chrome`, Chrome-for-Testing headless shell).
+> user-locally (`~/opt/kisbook-chrome`, Chrome-for-Testing headless shell).
 > Implementation discoveries: sub-bundles (`web._assets_*`) are not
 > standalone-compilable — genassets prebuilds top-level bundles only
 > and skips the rest (runtime fallback preserved for synthetic/partial
@@ -153,8 +153,8 @@ Must land before the `sale` business module.
 
 - [x] **Remove the Python-venv SCSS dependency**: build-time pre-generation via `cmd/genassets` (embedded `internal/assets/generated/*.css` + manifest; `-check` freshness mode wired into `check.sh`). Server binary verified free of libsass-worker strings (compiler path unreachable from `cmd/server`, stripped by linker); server boots embedded-only from any cwd.
 - [x] **Trim copied web static**: deleted `web/static/tests/` (383 files) + `lib/qunit/` — 49 MB → 40 MB, binary 81 MB → 73 MB (incl. generated CSS). `lib/ace` retained pending browser verification (recorded in study).
-- [x] **Regression harness in-repo**: `scripts/check.sh` (fmt/vet/unit/integration-required/genassets-freshness/contract/smoke), build-tagged live contract tests in `src/tests/contract/` (Godoo vs Python reference, read-only Python side, caught real shape bugs in `get_views`/`load_menus` calls during bring-up), `scripts/smoke.sh` headless-Chromium smoke.
-- [x] **Store schema evolution**: `godoo_migrations` runner in `internal/store` (advisory-locked, baseline v1 retrofits legacy DBs, fail-fast on newer-than-binary DBs, JSONB rewrite helper for future backfills); policy documented in `migrations.go`.
+- [x] **Regression harness in-repo**: `scripts/check.sh` (fmt/vet/unit/integration-required/genassets-freshness/contract/smoke), build-tagged live contract tests in `src/tests/contract/` (Kisbook vs Python reference, read-only Python side, caught real shape bugs in `get_views`/`load_menus` calls during bring-up), `scripts/smoke.sh` headless-Chromium smoke.
+- [x] **Store schema evolution**: `kisbook_migrations` runner in `internal/store` (advisory-locked, baseline v1 retrofits legacy DBs, fail-fast on newer-than-binary DBs, JSONB rewrite helper for future backfills); policy documented in `migrations.go`.
 - [x] **Gate:** fresh-clone-style boot verified (embedded-only provider, no venv needed at runtime; binary strings check), harness green via `scripts/check.sh` run (ALL CHECKS PASSED, 2026-12-29).
 
 ---

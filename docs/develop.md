@@ -1,14 +1,14 @@
-# Developing modules for Godoo
+# Developing modules for Kisbook
 
 _A tutorial and reference for writing addons, modeled on the Odoo 19
 developer documentation ("Server framework 101" + reference). It describes
 only what the current Go implementation actually does. Where Odoo has a
-feature Godoo does not (yet), the chapter says so and links to
+feature Kisbook does not (yet), the chapter says so and links to
 [`GAP.md`](GAP.md) — that document is the authoritative gap list._
 
 **Conventions**
 
-- Godoo replaces Odoo's Python runtime and ORM with Go, keeping the stock
+- Kisbook replaces Odoo's Python runtime and ORM with Go, keeping the stock
   OWL web client, QWeb views/menus, and RPC contracts unchanged.
 - Modules are **Go packages compiled into the binary**, composed into a
   registry once at boot (`LoadRegistry`). There is no runtime
@@ -48,7 +48,7 @@ internal/addons/base/      framework module: res.users/company/currency, ir.*
 internal/addons/web/       copied Odoo 19 web static assets
 ```
 
-Records live generically as JSONB in `godoo_records(model, id, data)`
+Records live generically as JSONB in `kisbook_records(model, id, data)`
 behind the `orm.Store` interface — there is no SQL table per model, so a
 model's schema is exactly its composed registry definition. Each
 `call_kw`/`call_button` runs in one PostgreSQL transaction.
@@ -71,7 +71,7 @@ addons/myapp/
 
 ```json
 { "name": "simple_task", "depends": ["base"],
-  "modules": ["simple_task"], "package": "godoo/addons/simple_task",
+  "modules": ["simple_task"], "package": "kisbook/addons/simple_task",
   "data": ["views/simple_task_views.xml"], "demo": ["data/demo_data.xml"] }
 ```
 
@@ -86,7 +86,7 @@ from `Dir` at boot (§8):
 // src/addons/simple_task/common.go (trimmed)
 package simpletask
 
-import "godoo/internal/orm"
+import "kisbook/internal/orm"
 
 func init() {
     orm.RegisterModule("simple_task", Module)
@@ -103,7 +103,7 @@ cycles fail **at boot**, not at runtime).
 > `./addons` + `./internal/addons` is installed, and its manifest
 > `data`/`demo` files are loaded in dependency order. The one remaining
 > `main.go` touch for a new addon is the Go **import** that triggers its
-> `init()` registration (e.g. `_ "godoo/addons/myapp"`) — unavoidable in
+> `init()` registration (e.g. `_ "kisbook/addons/myapp"`) — unavoidable in
 > Go, since factories are code, not disk-loaded. See §8.
 
 ## 3. Models and basic fields ✅
@@ -549,9 +549,9 @@ filtering of menus/views.
 
 ## 10. Inheritance and mixins ⚠️
 
-Odoo's three inheritance mechanisms map onto Godoo as follows:
+Odoo's three inheritance mechanisms map onto Kisbook as follows:
 
-| Odoo | Godoo | Status |
+| Odoo | Kisbook | Status |
 |---|---|---|
 | Extension `_inherit = "existing.model"` (add fields/methods) | `ModelDef{Name: "", Inherit: ["existing.model"]}` or builder `Extend("existing.model")` | ✅ |
 | Prototype inheritance `_name = "new.model"; _inherit = ["mixin"]` (fields+methods copied underneath) | `Define("new.model").Mixin("mixin", …)` — parent fields/methods are copied under the new model's layers (`inheritMixin`) | ✅ |

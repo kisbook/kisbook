@@ -1,7 +1,7 @@
-# Godoo — project report & plan
+# Kisbook — project report & plan
 
 _Generated 2026-12-20 from the working session and verified against the
-current tree (`TODO.md`, git log, live :8070 health). `Godoo.json` is the
+current tree (`TODO.md`, git log, live :8070 health). `kisbook.json` is the
 earlier 2026-12-18 session export and is now stale (pre-dates the
 `simple_task` module and several browser fixes); this file supersedes it._
 
@@ -31,7 +31,7 @@ earlier 2026-12-18 session export and is now stale (pre-dates the
 
 ## 1. Purpose
 
-Godoo replaces Odoo's Python runtime and ORM with a **high-concurrency,
+Kisbook replaces Odoo's Python runtime and ORM with a **high-concurrency,
 statically typed Go backend**, keeping Odoo's battle-tested presentation
 layer (OWL web client, QWeb, views, menus) intact. It implements Odoo's
 RPC contracts, view architecture, and session lifecycle in Go for
@@ -63,8 +63,8 @@ in headless Chromium and by curl. Login: `admin` / `admin`.
 Environment (details in `AGENTS.md`): Go 1.27.5 (`src/go.mod`: go 1.27,
 pgx v5.13.0), PostgreSQL 16 on 127.0.0.1:5432, Python reference
 `odoo19_clean` (trimmed Odoo 19, port 8069, comparison only), Go server
-DB `godoo_backend` (user `godoo`), created by the server at boot via
-`-d godoo_backend` mirroring Odoo's init process.
+DB `kisbook_backend` (user `kisbook`), created by the server at boot via
+`-d kisbook_backend` mirroring Odoo's init process.
 
 | Area | State |
 |---|---|
@@ -72,7 +72,7 @@ DB `godoo_backend` (user `godoo`), created by the server at boot via
 | Phase 1 — Server skeleton | ✅ Done (4/4): Odoo-style `console.conf` layering (CLI > file > defaults, no env vars), pgx pool, `/health`, graceful shutdown |
 | Phase 2 — Registry/ORM core | ✅ Done (9/9): `Load()` toposort, `_inherit`/mixin composition, partial field redefinition, `Super()` chains, `@depends` load-time validation, implicit audit fields (`create_uid/write_uid/create_date/write_date`) |
 | Phase 3 — Engine | ✅ Done (6/6): CRUD, defaults/`DefaultFn`, sequences, ranked batched compute `Flush` with cascade, `@api.constrains`, `UserError` |
-| Phase 4 — PostgreSQL store | ✅ Done (5/5): generic JSONB storage (`godoo_records`, counters, sequences) behind `orm.Store`; in-memory store for tests; `BeginTx` commit/rollback used per `call_kw` |
+| Phase 4 — PostgreSQL store | ✅ Done (5/5): generic JSONB storage (`kisbook_records`, counters, sequences) behind `orm.Store`; in-memory store for tests; `BeginTx` commit/rollback used per `call_kw` |
 | Phase 5 — Relational fields | ⚠️ Mostly implemented during Phase 6, checkboxes stale: domain compiler, x2many commands 0–6, relational reads (`FieldValue`), basic `onchange`. Remaining: batch loading without N+1, onchange hardening + tests |
 | Phase 6 — Web plumbing/UI | ✅ 11/12: sessions/login (pbkdf2, in-memory sessions, CSRF incl. double-submit cookie surviving restarts), `call_kw` + path-style variant, `web_*` specification protocol, `get_views` (ancestor + descendant xpath composition, aggregated `models`), `load_menus`, `action/load` (act_window only; stored Python domain/context → explicit error), translations/version_info/image/service-worker endpoints, asset bundler (JS ESM→`odoo.define` transpiler, XML template registration, libsass-compiled CSS) served at `/web/assets/...`. Remaining: lazy graph/pivot bundles, deeper `session_info` |
 | Business modules | `base` minimal (users/company/currency + metadata models). **`simple_task` done** (models/computes ported, XML views in `src/addons/simple_task/views/`, demo seed idempotent, browser-verified list/form/lines). `sale` not yet (contacts/partners deferred to a future addon, not framework `base`) |
@@ -85,12 +85,12 @@ at module 208/491 (loader rethrows factory errors), missing
 missing `avatar_*`/`write_date` fields, CSS SCSS compilation.
 
 **Repo state:** branch `main` @ `9a203ad`, synced with origin
-(3 commits: `init`, `add ignore`, `ignore Godoo.json session export`).
+(3 commits: `init`, `add ignore`, `ignore kisbook.json session export`).
 Working tree: only `AGENTS.md` modified-uncommitted (Go version + start
 commands). `README.md` is an empty tracked file, `TODO.md` checkboxes
 lag reality in Phases 5/6/8. The `go_sale/` prototype was removed before
 the init commit and is not recoverable from git; `.gitignore` excludes
-`odoo19_clean/`, `venv/`, and `Godoo.json`.
+`odoo19_clean/`, `venv/`, and `kisbook.json`.
 
 **Last verification:** full `go test ./...` pass (2026-12-19) and browser
 flows (Users CRUD save, Simple Tasks list → form with Lines notebook and

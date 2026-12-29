@@ -1,4 +1,4 @@
-# Godoo rewrite — task list
+# Kisbook rewrite — task list
 
 Goal: implement Odoo in Go (framework first), compared against the Python
 reference in `./odoo19_clean`. Server code in `./src`, listens on port **8070**.
@@ -18,8 +18,8 @@ reports, real-time bus, and cron are **deferred post-MVP** (see bottom).
 
 - [x] **Order:** framework first; business modules (e.g. `simple_task`, later
       `sale`) afterwards
-- [x] **Database:** Go-native schema in a godoo-owned DB (PostgreSQL
-      `127.0.0.1:5432`, db user `godoo` / password `123`) — must NOT share
+- [x] **Database:** Go-native schema in a kisbook-owned DB (PostgreSQL
+      `127.0.0.1:5432`, db user `kisbook` / password `123`) — must NOT share
       `odoo19_clean` (Python DB, user `odoo19`)
 - [x] **Web client:** follow `odoo19_clean` structure — copy its web static
       assets into the Go codebase and serve them from Go
@@ -34,33 +34,33 @@ reports, real-time bus, and cron are **deferred post-MVP** (see bottom).
 
 ## Defaults (chosen, override anytime)
 
-- [x] DB name: `godoo_backend` (owner `godoo`), created by the server at boot via `-d`
-- [x] Go module path for `./src`: `godoo`, Go directive `1.27`
+- [x] DB name: `kisbook_backend` (owner `kisbook`), created by the server at boot via `-d`
+- [x] Go module path for `./src`: `kisbook`, Go directive `1.27`
 - [x] Web static copied wholesale (49 MB / 2,178 files) to match the Python tree
 
 ## Phase 0 — Prerequisites
 
-- [x] Pre-checks: `godoo_backend` absent before first boot; `odoo19_clean`
+- [x] Pre-checks: `kisbook_backend` absent before first boot; `odoo19_clean`
       baseline recorded (118 public tables after `simple_task` uninstall,
       verified unchanged after Go init)
-- [x] DB creation is the server's job (mirroring Odoo): on `-d godoo_backend`
+- [x] DB creation is the server's job (mirroring Odoo): on `-d kisbook_backend`
       startup the server creates the DB if missing — no manual `createdb`.
       Python reference on :8069 is comparison-only and is not tested.
 
 ## Phase 1 — Server skeleton (`src/`)
 
-- [x] `src/go.mod` (module `godoo`, Go 1.27, dependency `jackc/pgx` v5)
+- [x] `src/go.mod` (module `kisbook`, Go 1.27, dependency `jackc/pgx` v5)
 - [x] `src/cmd/server/main.go`: Odoo-style config (CLI > `console.conf` >
       defaults, no env vars; `-c/-d/-p` etc.), pgx pool, graceful shutdown
 - [x] `GET /health` endpoint; verified `go build`/`go vet`/`go test` and boot
-      on :8070 with `-c console.conf -d godoo_backend` (curl + restart reuse)
+      on :8070 with `-c console.conf -d kisbook_backend` (curl + restart reuse)
 - [x] Root `GET /` entry point (`handleRoot` catch-all: `/` → web client
       handler, unauthenticated 303 to `/web/login`; unmatched paths still
       404) — fixed bare-`localhost:8070` 404, 2026-12-29; covered by
       `TestRootRedirectsToLoginAndUnknownPaths404` + smoke check
 - [x] Boot init mirrors Odoo: maintenance-DB check → `CREATE DATABASE`
       (UTF8, `template0`, `C` collate) if missing → reconnect → `pg_trgm`
-      extension + `godoo_schema_version` marker. Registry-driven model
+      extension + `kisbook_schema_version` marker. Registry-driven model
       tables arrive in Phase 2/4.
 
 ## Phase 2 — Registry / ORM core (`src/internal/orm`)
@@ -100,14 +100,14 @@ Port the `go_sale` prototype idiom with unit tests locking behavior:
 ## Phase 4 — PostgreSQL store (`src/internal/store`)
 
 - [x] Decide Go-native schema approach: **generic JSONB storage**
-      (`godoo_records(model,id,data)`, `godoo_counters`, `godoo_sequences`)
+      (`kisbook_records(model,id,data)`, `kisbook_counters`, `kisbook_sequences`)
       — rationale documented in `src/internal/store/store.go`
-- [x] Implement store over pgx against the godoo-owned DB only
+- [x] Implement store over pgx against the kisbook-owned DB only
       (`PGStore` implements `orm.Store`; in-memory store keeps engine tests)
 - [x] Boot-time schema init (create-if-absent); never touch `odoo19_clean`
 - [x] Transaction support at store layer (`PGStore.BeginTx` commit/rollback);
       request layer (Phase 6) runs each `call_kw` in one tx
-- [x] Tests: CRUD+compute round-trip against scratch DB `godoo_test_backend`
+- [x] Tests: CRUD+compute round-trip against scratch DB `kisbook_test_backend`
       (incl. reconnect persistence); tx rollback hides writes, commit persists
 
 ## Phase 5 — Relational fields (`src/internal/engine`)
@@ -136,7 +136,7 @@ Framework only — minimal system models needed for plumbing; full business
 modules deferred to Phase 8.
 
 - [x] Session handling + login (`admin`/`admin` seeded at boot, pbkdf2)
-      against the godoo DB, `session_id` cookie (Redis-backed sessions
+      against the kisbook DB, `session_id` cookie (Redis-backed sessions
       surviving restarts, 7-day sliding expiry, sid rotation, CSRF),
       `/web/session/authenticate`,
       `/web/session/destroy`, `/web/session/logout`, login page at `/web/login`

@@ -1,4 +1,4 @@
-# Godoo — module-development gap analysis
+# Kisbook — module-development gap analysis
 
 _Generated from a comparison of the Odoo 19.0 developer documentation
 (<https://www.odoo.com/documentation/19.0/developer.html>) against the
@@ -8,7 +8,7 @@ Go port (`src/addons/simple_task/`, `src/internal/orm/`,
 plus the then-uncommitted working tree. Line references are to that tree;
 prefer the symbol names if lines have drifted._
 
-**Scope:** gaps that block *writing business modules* in Godoo today.
+**Scope:** gaps that block *writing business modules* in Kisbook today.
 Deferred post-MVP items from `TODO.md` (realtime bus, cron workers,
 import-by-external-id) are included only where they block module authoring.
 For what *does* work, see [`develop.md`](develop.md). Locked design
@@ -125,7 +125,7 @@ Python `__manifest__.py` declares `name`, `version`, `summary`,
 `category`, `depends`, `data` (ordered file list), `installable`,
 `auto_install`, `application`, `license`. Go `manifest.json` is decoded
 into `orm.Manifest{Name, Depends, Modules, Package}` — the last two are
-Godoo-specific (Go factory names / informational package path). There is
+Kisbook-specific (Go factory names / informational package path). There is
 no `data`/`demo` file list, no version/category/application metadata, and
 the `package` field is explicitly informational: factories come from
 code registration (`init()` → `RegisterModule`), never from disk.
@@ -133,7 +133,7 @@ code registration (`init()` → `RegisterModule`), never from disk.
 ### 4.2 No generic data loader
 
 Odoo loads every file in the manifest `data` list, in order, at
-install/upgrade (XML and CSV). Godoo has no equivalent:
+install/upgrade (XML and CSV). Kisbook has no equivalent:
 
 - `simple_task` seeding is a hand-written Go program (`addons/simple_task/views.go`):
   a bespoke XML tree parser, a natural-key (`name`/`login`) idempotency
@@ -164,7 +164,7 @@ install/upgrade (XML and CSV). Godoo has no equivalent:
 
 `cmd/server/main.go` wires addons in three places:
 
-1. the import (`"godoo/addons/simple_task"`),
+1. the import (`"kisbook/addons/simple_task"`),
 2. the install list — `LoadRegistry(discovered, []string{"base", "simple_task"})`,
 3. the seeding call — `simpletask.Seed(newEnv())`.
 
@@ -290,9 +290,9 @@ Per `AGENTS.md` / `PLAN.md`, the following are deliberate and should not be
   (The *hardcoded* wiring in `main.go` on top of that is **not** by
   design — see §4.3.)
 - **Single database per server.** The Go server owns its database
-  (`godoo_backend`) and never shares the Python reference DB. Multi-DB
+  (`kisbook_backend`) and never shares the Python reference DB. Multi-DB
   deployments are out of scope.
-- **Generic JSONB storage** (`godoo_records(model,id,data)`) instead of
+- **Generic JSONB storage** (`kisbook_records(model,id,data)`) instead of
   one SQL table per model. This is why `index=True` and SQL constraints
   have no direct meaning today (§3, §6) — implementing them means
   *recording* the intent in metadata and enforcing it in the engine/store,

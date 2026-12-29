@@ -3,14 +3,14 @@
 venv/
 
 # Session export (local only)
-/Godoo.json
+/kisbook.json
 
 # Go build artifacts
 *.exe
 *.test
 *.out
-/godoo
-/src/godoo
+/kisbook
+/src/kisbook
 /src/server
 /bin/
 vendor/

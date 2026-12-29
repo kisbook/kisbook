@@ -4,7 +4,7 @@
 #   ./scripts/smoke.sh
 #
 # Env:
-#   GODOO_BASE_URL   default http://127.0.0.1:8070
+#   KISBOOK_BASE_URL   default http://127.0.0.1:8070
 #   CHROMIUM_BIN     explicit chromium/headless-shell binary path
 #
 # Exit codes: 0 = pass, 1 = smoke failure, 2 = no chromium found
@@ -20,10 +20,10 @@
 #   3. /odoo unauthenticated lands on the login form (redirect works)
 set -uo pipefail
 
-BASE="${GODOO_BASE_URL:-http://127.0.0.1:8070}"
+BASE="${KISBOOK_BASE_URL:-http://127.0.0.1:8070}"
 CHROME=""
 for cand in "${CHROMIUM_BIN:-}" \
-            "$HOME/opt/godoo-chrome/chrome-headless-shell-linux64/chrome-headless-shell" \
+            "$HOME/opt/kisbook-chrome/chrome-headless-shell-linux64/chrome-headless-shell" \
             "$(command -v chromium 2>/dev/null)" \
             "$(command -v chromium-browser 2>/dev/null)" \
             "$(command -v google-chrome 2>/dev/null)" \

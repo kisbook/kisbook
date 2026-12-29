@@ -3,7 +3,7 @@
 _Study date: 2026-12-28. **Status: implemented 2026-12-29** — decisions
 taken were pre-generation, trim approved, `scripts/check.sh` +
 `src/tests/contract`, Chromium installed user-locally
-(`~/opt/godoo-chrome`). Full gate green (`ALL CHECKS PASSED`).
+(`~/opt/kisbook-chrome`). Full gate green (`ALL CHECKS PASSED`).
 Discovered during implementation: sub-bundles are not
 standalone-compilable (genassets prebuilds top-level bundles, skips
 sub-bundles); a pre-existing panic in libsass failure logging was fixed;
@@ -48,7 +48,7 @@ plan, not yet a commitment; open decisions are marked ◆._
 
 ### Verification today
 - **88 Go test functions / 22 files**, all green at F2. `webroutes` tests
-  are in-memory `httptest`; store tests use scratch DB `godoo_test_backend`
+  are in-memory `httptest`; store tests use scratch DB `kisbook_test_backend`
   and **skip silently** when PG/Redis are unavailable
   (`store_test.go`, `redis_store_test.go`) — a skip can mask a broken env.
 - **No CI** (no `.github/`), **no Makefile/scripts**, **no contract
@@ -61,11 +61,11 @@ plan, not yet a commitment; open decisions are marked ◆._
 - `InitSchema` runs idempotent `CREATE ... IF NOT EXISTS` DDL
   (records/counters/sequences/version-marker + model index + best-effort
   xmlid unique expression index from F2), then inserts
-  `godoo_schema_version` row `1` **once** (`ON CONFLICT DO NOTHING`).
+  `kisbook_schema_version` row `1` **once** (`ON CONFLICT DO NOTHING`).
   The stored version is **never read back**; there is no migration
   runner, no upgrade path for altered DDL, and no data-backfill mechanism
   for JSONB shape changes (field renames/type changes in module code
-  would silently orphan old keys in `godoo_records.data`).
+  would silently orphan old keys in `kisbook_records.data`).
 
 ---
 
@@ -148,7 +148,7 @@ Three layers, incremental (each useful alone):
 
 ### L2 — API contract comparison vs Python reference
 - [ ] New `src/tests/contract/` Go test package (build tag `contract`):
-  live-compares Godoo (:8070 or scratch instance it boots itself on an
+  live-compares Kisbook (:8070 or scratch instance it boots itself on an
   ephemeral port/DB) against Python `odoo19_clean` (:8069) when both
   are reachable; skips with a clear reason otherwise (dev-only layer,
   never a false green in CI-less runs).
@@ -159,7 +159,7 @@ Three layers, incremental (each useful alone):
     selection pairs); CRUD round-trip on a scratch model pair
     (create→search_read→write→unlink) asserting field presence/types;
     `web_read_group` on `simple.task` by `state`.
-  - Godoo side boots its own scratch DB (`godoo_contract_test`) so the
+  - Kisbook side boots its own scratch DB (`kisbook_contract_test`) so the
     dev DB is never mutated; Python side is read-only probes against
     the existing `odoo19_clean` DB (no writes there).
 - [ ] Keep normalization explicit: strip `session_id`, csrf, ids
@@ -167,7 +167,7 @@ Three layers, incremental (each useful alone):
 
 ### L3 — Headless-browser smoke (persisted script)
 - [ ] `scripts/smoke.sh`: requires a chromium binary (configurable path
-  var, default search list) + running Godoo (scratch DB suggested).
+  var, default search list) + running Kisbook (scratch DB suggested).
   Flow: login page loads (no `odoo is not defined`), login as admin,
   open `/odoo`, wait for app mount, capture console errors via
   `--headless --dump-dom --virtual-time-budget=15000` + JS error hook
@@ -189,8 +189,8 @@ seeded regression (e.g. temporarily break a `fields_get` key → red).
 ## Workstream 4 — Store schema evolution
 
 ### Design
-- [ ] `godoo_migrations(version int PK, name text, applied_at timestamptz)`
-  table becomes the source of truth; `godoo_schema_version` marker kept
+- [ ] `kisbook_migrations(version int PK, name text, applied_at timestamptz)`
+  table becomes the source of truth; `kisbook_schema_version` marker kept
   for backward compat during transition (read max of both).
 - [ ] Migration registry in `internal/store`: ordered
   `[]migration{Version, Name, Up func(ctx, tx) error}`; `InitSchema`
