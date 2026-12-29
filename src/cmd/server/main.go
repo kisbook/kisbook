@@ -1,6 +1,6 @@
-// Godoo server — Odoo-shaped startup:
+// Kisbook server — Odoo-shaped startup:
 //
-//	go run ./cmd/server -c console.conf -d godoo_backend
+//	go run ./cmd/server -c console.conf -d kisbook_backend
 //
 // The -d database is created at boot if missing (Odoo init process),
 // then the HTTP server listens on http_port (default 8070).
@@ -21,15 +21,15 @@ import (
 	"syscall"
 	"time"
 
-	_ "godoo/addons/simple_task" // registers its module factory via init()
-	"godoo/internal/addons/base"
-	"godoo/internal/addons/web"
-	"godoo/internal/assets"
-	"godoo/internal/config"
-	"godoo/internal/orm"
-	"godoo/internal/session"
-	"godoo/internal/store"
-	"godoo/internal/webroutes"
+	_ "kisbook/addons/simple_task" // registers its module factory via init()
+	"kisbook/internal/addons/base"
+	"kisbook/internal/addons/web"
+	"kisbook/internal/assets"
+	"kisbook/internal/config"
+	"kisbook/internal/orm"
+	"kisbook/internal/session"
+	"kisbook/internal/store"
+	"kisbook/internal/webroutes"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -136,8 +136,8 @@ func logLevel(s string) slog.Level {
 func run() error {
 	cfg, err := config.Load(os.Args[1:])
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "godoo:", err)
-		fmt.Fprintln(os.Stderr, "usage: godoo -c console.conf -d <dbname> [-p http_port]")
+		fmt.Fprintln(os.Stderr, "kisbook:", err)
+		fmt.Fprintln(os.Stderr, "usage: kisbook -c console.conf -d <dbname> [-p http_port]")
 		os.Exit(2)
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel(cfg.LogLevel)}))
@@ -276,7 +276,7 @@ func run() error {
 	}
 	errCh := make(chan error, 1)
 	go func() {
-		slog.Info("godoo listening", "addr", srv.Addr, "db", cfg.DBName, "config", cfg.ConfigPath)
+		slog.Info("kisbook listening", "addr", srv.Addr, "db", cfg.DBName, "config", cfg.ConfigPath)
 		errCh <- srv.ListenAndServe()
 	}()
 
@@ -296,7 +296,7 @@ func run() error {
 
 func main() {
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "godoo:", err)
+		fmt.Fprintln(os.Stderr, "kisbook:", err)
 		os.Exit(1)
 	}
 }

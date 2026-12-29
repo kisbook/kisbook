@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"godoo/internal/addons/base"
-	"godoo/internal/orm"
+	"kisbook/internal/addons/base"
+	"kisbook/internal/orm"
 )
 
 // loadManifestData mirrors the server boot path (F2): read this addon's

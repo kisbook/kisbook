@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"godoo/internal/orm"
-	"godoo/internal/session"
+	"kisbook/internal/orm"
+	"kisbook/internal/session"
 )
 
 type loginPageData struct {
@@ -147,7 +147,7 @@ func (s *Server) handleWebClient(w http.ResponseWriter, r *http.Request) {
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"/>
 <meta name="theme-color" content="#71639e"/>
-<title>Godoo</title>
+<title>Kisbook</title>
 <link rel="manifest" href="/web/manifest.webmanifest" crossorigin="use-credentials"/>
 <script type="text/javascript">
 {
@@ -272,7 +272,7 @@ func (s *Server) sessionInfo(env *orm.Env, user orm.Attrs, uid int) map[string]a
 		"user_settings":        map[string]any{},
 		"server_version":       "19.0",
 		"server_version_info":  []any{19, 0, 0, "final", 0, ""},
-		"support_url":          "https://github.com/GodooERP/Godoo",
+		"support_url":          "https://github.com/kisbook/kisbook",
 		"name":                 name,
 		"username":             login,
 		"quick_login":          true,

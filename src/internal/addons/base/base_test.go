@@ -3,8 +3,8 @@ package base
 import (
 	"testing"
 
-	"godoo/internal/auth"
-	"godoo/internal/orm"
+	"kisbook/internal/auth"
+	"kisbook/internal/orm"
 )
 
 func testRegistry(t *testing.T) *orm.Registry {

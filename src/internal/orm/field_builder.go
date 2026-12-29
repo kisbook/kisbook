@@ -1,7 +1,7 @@
 package orm
 
 // Field builders: the fluent DSL form of field declaration, following the
-// orm-godoo prototype. Names follow the prototype where they don't collide
+// orm-kisbook prototype. Names follow the prototype where they don't collide
 // with the verbose constructors in field.go: Str is the char builder
 // (prototype Text) because orm.Text/LongText naming is taken by the
 // verbose long-text constructor; LongText is the DSL long-text builder.

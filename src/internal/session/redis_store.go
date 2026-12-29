@@ -12,8 +12,8 @@ import (
 )
 
 // RedisStore is a Store backed by Redis: one JSON value per session under
-// godoo:session:<sha256(sid)>, with the Redis TTL as the expiry mechanism
-// (sliding via EXPIRE on Touch). Sessions survive Godoo restarts (and
+// kisbook:session:<sha256(sid)>, with the Redis TTL as the expiry mechanism
+// (sliding via EXPIRE on Touch). Sessions survive Kisbook restarts (and
 // Redis restarts, given AOF persistence on the Redis side).
 type RedisStore struct {
 	client *redis.Client
@@ -35,7 +35,7 @@ func NewRedisStore(client *redis.Client, ttl time.Duration) *RedisStore {
 // live session ids.
 func sessionKey(id string) string {
 	sum := sha256.Sum256([]byte(id))
-	return "godoo:session:" + hex.EncodeToString(sum[:])
+	return "kisbook:session:" + hex.EncodeToString(sum[:])
 }
 
 func (s *RedisStore) opCtx() (context.Context, context.CancelFunc) {

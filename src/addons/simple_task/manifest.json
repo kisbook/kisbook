@@ -2,7 +2,7 @@
   "name": "simple_task",
   "depends": ["base"],
   "modules": ["simple_task"],
-  "package": "godoo/addons/simple_task",
+  "package": "kisbook/addons/simple_task",
   "data": ["views/simple_task_views.xml"],
   "demo": ["data/demo_data.xml"]
 }

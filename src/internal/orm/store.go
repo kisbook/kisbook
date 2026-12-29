@@ -4,7 +4,7 @@ import "sort"
 
 // Store persists records for the engine. The in-memory implementation
 // backs tests/dev; the PostgreSQL implementation lives in
-// godoo/internal/store (generic JSONB rows, see its schema decision).
+// kisbook/internal/store (generic JSONB rows, see its schema decision).
 type Store interface {
 	// Get returns a copy of the record's fields.
 	Get(model string, id int) (Attrs, bool)

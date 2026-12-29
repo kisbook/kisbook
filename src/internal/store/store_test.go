@@ -9,23 +9,23 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"godoo/internal/config"
-	"godoo/internal/orm"
-	"godoo/internal/store"
+	"kisbook/internal/config"
+	"kisbook/internal/orm"
+	"kisbook/internal/store"
 )
 
-const testDB = "godoo_test_backend"
+const testDB = "kisbook_test_backend"
 
 // setupPG creates the scratch DB via the server's own EnsureDatabase,
 // initializes schema, and registers cleanup (pool close, then drop).
 // Skips when PostgreSQL is unavailable — unless
-// GODOO_REQUIRE_INTEGRATION=1 (scripts/check.sh), where a missing
+// KISBOOK_REQUIRE_INTEGRATION=1 (scripts/check.sh), where a missing
 // PostgreSQL fails the gate instead of silently skipping (F7.1).
 func setupPG(t *testing.T) (*config.Config, *pgxpool.Pool) {
 	t.Helper()
 	skip := func(format string, args ...any) {
 		t.Helper()
-		if os.Getenv("GODOO_REQUIRE_INTEGRATION") == "1" {
+		if os.Getenv("KISBOOK_REQUIRE_INTEGRATION") == "1" {
 			t.Fatalf(format, args...)
 		}
 		t.Skipf(format, args...)

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"godoo/internal/orm"
+	"kisbook/internal/orm"
 )
 
 // Import-by-external-id endpoint (F2): POST /web/import/load_records

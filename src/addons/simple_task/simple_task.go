@@ -1,7 +1,7 @@
 // Package simpletask is the Go port of the Python simple_task addon
-// (odoo19_clean/addons/simple_task), written in the orm-godoo builder
+// (odoo19_clean/addons/simple_task), written in the orm-kisbook builder
 // DSL style: models are Define/Fields builders over per-record Rec
-// functions (see addons/todo in orm-godoo), composed into a Module by
+// functions (see addons/todo in orm-kisbook), composed into a Module by
 // Addon and registered for manifest discovery in common.go. Views/data
 // remain XML files seeded at boot (views.go).
 package simpletask
@@ -9,7 +9,7 @@ package simpletask
 import (
 	"strings"
 
-	"godoo/internal/orm"
+	"kisbook/internal/orm"
 )
 
 // Module returns the simple_task addon definition.

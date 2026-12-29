@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"godoo/internal/orm"
+	"kisbook/internal/orm"
 )
 
 // Minimal XML tree for view arch composition (ancestor chain + xpath

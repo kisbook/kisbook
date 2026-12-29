@@ -1,4 +1,4 @@
-// Package orm is Godoo's model registry, in the orm-godoo prototype style:
+// Package orm is Kisbook's model registry, in the orm-kisbook prototype style:
 // modules are plain Go values declaring partial model definitions, and
 // LoadRegistry builds one immutable registry from the installed module set
 // at boot (reboot to change modules; no dynamic loading at runtime).

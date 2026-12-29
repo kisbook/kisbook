@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"godoo/internal/orm"
+	"kisbook/internal/orm"
 )
 
 // Odoo 19 web_* specification protocol (web/models/models.py):

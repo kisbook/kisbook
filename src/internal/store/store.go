@@ -4,10 +4,10 @@
 //
 // Schema decision (Phase 4): generic JSONB storage, not per-model tables.
 //
-//	godoo_records(model, id, data jsonb)   -- every model instance
-//	godoo_counters(model, next_id)         -- per-model id allocation
-//	godoo_sequences(code, value)           -- business sequences
-//	godoo_schema_version(version)          -- init marker
+//	kisbook_records(model, id, data jsonb)   -- every model instance
+//	kisbook_counters(model, next_id)         -- per-model id allocation
+//	kisbook_sequences(code, value)           -- business sequences
+//	kisbook_schema_version(version)          -- init marker
 //
 // Rationale: the registry is runtime metadata composed at boot from
 // compiled-in modules; fields change by recompiling/rebooting. Per-model
@@ -32,14 +32,15 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"godoo/internal/config"
-	"godoo/internal/orm"
+	"kisbook/internal/config"
+	"kisbook/internal/orm"
 )
 
 var validIdent = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
-// SchemaVersion is recorded in godoo_schema_version at init.
-const SchemaVersion = 1
+// SchemaVersion is recorded in kisbook_schema_version at init. It must
+// equal the highest migration version (v2 = pre-rename table rename).
+const SchemaVersion = 2
 
 func connURL(cfg *config.Config, database string) string {
 	u := &url.URL{
@@ -120,8 +121,8 @@ func InitSchema(ctx context.Context, cfg *config.Config) (*pgxpool.Pool, error) 
 		// rows (created before this index existed) make creation fail —
 		// warn, don't block boot; RegisterXMLID's upsert-by-(module,name)
 		// remains the guard.
-		if _, err := pool.Exec(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS godoo_ir_model_data_unique
-			ON godoo_records ((data->>'module'), (data->>'name'))
+		if _, err := pool.Exec(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS kisbook_ir_model_data_unique
+			ON kisbook_records ((data->>'module'), (data->>'name'))
 			WHERE model = 'ir.model.data'`); err != nil {
 			slog.Warn("could not create ir.model.data unique index (duplicate xmlids?)", "err", err)
 		}
@@ -186,7 +187,7 @@ func decodeAttrs(raw []byte) (orm.Attrs, error) {
 func (s *PGStore) Get(model string, id int) (orm.Attrs, bool) {
 	var raw []byte
 	err := s.q.QueryRow(context.Background(),
-		"SELECT data FROM godoo_records WHERE model=$1 AND id=$2", model, id,
+		"SELECT data FROM kisbook_records WHERE model=$1 AND id=$2", model, id,
 	).Scan(&raw)
 	if err != nil {
 		return nil, false
@@ -204,7 +205,7 @@ func (s *PGStore) Put(model string, id int, vals orm.Attrs) error {
 		return err
 	}
 	_, err = s.q.Exec(context.Background(), `
-		INSERT INTO godoo_records(model, id, data) VALUES($1,$2,$3::jsonb)
+		INSERT INTO kisbook_records(model, id, data) VALUES($1,$2,$3::jsonb)
 		ON CONFLICT(model,id) DO UPDATE SET data=EXCLUDED.data`,
 		model, id, string(raw))
 	return err
@@ -212,7 +213,7 @@ func (s *PGStore) Put(model string, id int, vals orm.Attrs) error {
 
 func (s *PGStore) Delete(model string, id int) error {
 	_, err := s.q.Exec(context.Background(),
-		"DELETE FROM godoo_records WHERE model=$1 AND id=$2", model, id)
+		"DELETE FROM kisbook_records WHERE model=$1 AND id=$2", model, id)
 	return err
 }
 
@@ -228,7 +229,7 @@ func (s *PGStore) Search(model, field string, val any) []int {
 	}
 	// Field names come from the registry (code-defined); validated above
 	// and emitted as a JSON path literal. Values stay parameterized.
-	query := fmt.Sprintf("SELECT id FROM godoo_records WHERE model=$1 AND data->'%s' = $2::jsonb ORDER BY id", field)
+	query := fmt.Sprintf("SELECT id FROM kisbook_records WHERE model=$1 AND data->'%s' = $2::jsonb ORDER BY id", field)
 	rows, err := s.q.Query(context.Background(), query, model, string(raw))
 	if err != nil {
 		slog.Warn("store search failed", "model", model, "field", field, "err", err)
@@ -248,7 +249,7 @@ func (s *PGStore) Search(model, field string, val any) []int {
 func (s *PGStore) All(model string) map[int]orm.Attrs {
 	out := map[int]orm.Attrs{}
 	rows, err := s.q.Query(context.Background(),
-		"SELECT id, data FROM godoo_records WHERE model=$1 ORDER BY id", model)
+		"SELECT id, data FROM kisbook_records WHERE model=$1 ORDER BY id", model)
 	if err != nil {
 		slog.Warn("store all failed", "model", model, "err", err)
 		return out
@@ -269,8 +270,8 @@ func (s *PGStore) All(model string) map[int]orm.Attrs {
 func (s *PGStore) NextID(model string) (int, error) {
 	var id int64
 	err := s.q.QueryRow(context.Background(), `
-		INSERT INTO godoo_counters(model, next_id) VALUES($1, 1001)
-		ON CONFLICT(model) DO UPDATE SET next_id = godoo_counters.next_id + 1
+		INSERT INTO kisbook_counters(model, next_id) VALUES($1, 1001)
+		ON CONFLICT(model) DO UPDATE SET next_id = kisbook_counters.next_id + 1
 		RETURNING next_id`, model).Scan(&id)
 	return int(id), err
 }
@@ -278,8 +279,8 @@ func (s *PGStore) NextID(model string) (int, error) {
 func (s *PGStore) NextSeq(code string) (int, error) {
 	var v int64
 	err := s.q.QueryRow(context.Background(), `
-		INSERT INTO godoo_sequences(code, value) VALUES($1, 1)
-		ON CONFLICT(code) DO UPDATE SET value = godoo_sequences.value + 1
+		INSERT INTO kisbook_sequences(code, value) VALUES($1, 1)
+		ON CONFLICT(code) DO UPDATE SET value = kisbook_sequences.value + 1
 		RETURNING value`, code).Scan(&v)
 	return int(v), err
 }

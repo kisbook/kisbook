@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TestBuilderDSL exercises the orm-godoo builder style: Define/Fields with
+// TestBuilderDSL exercises the orm-kisbook builder style: Define/Fields with
 // per-record Rec computes, Check constraints, and Transition actions.
 func TestBuilderDSL(t *testing.T) {
 	mod := Addon("bdsl", nil,

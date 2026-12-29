@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"godoo/internal/addons/base"
-	"godoo/internal/addons/web"
-	"godoo/internal/assets"
+	"kisbook/internal/addons/base"
+	"kisbook/internal/addons/web"
+	"kisbook/internal/assets"
 )
 
 // TestHandleBundleDescriptor covers GET /web/bundle/<name>: the lazy

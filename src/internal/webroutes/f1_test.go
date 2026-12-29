@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"godoo/internal/orm"
+	"kisbook/internal/orm"
 )
 
 func TestF1FieldsGetLabelsAndHelp(t *testing.T) {

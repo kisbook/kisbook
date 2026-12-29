@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"godoo/internal/addons/base"
-	"godoo/internal/config"
-	"godoo/internal/orm"
-	"godoo/internal/session"
+	"kisbook/internal/addons/base"
+	"kisbook/internal/config"
+	"kisbook/internal/orm"
+	"kisbook/internal/session"
 )
 
 func testRelModule() *orm.Module {
@@ -54,7 +54,7 @@ func testServer(t *testing.T) (*Server, func() *orm.Env) {
 	if err := SeedAdmin(newEnv()); err != nil {
 		t.Fatal(err)
 	}
-	cfg := &config.Config{DBName: "godoo_backend", HTTPPort: 8070}
+	cfg := &config.Config{DBName: "kisbook_backend", HTTPPort: 8070}
 	srv, err := New(cfg, reg, session.NewMemoryStore(session.DefaultTTL), newEnv)
 	if err != nil {
 		t.Fatal(err)
@@ -161,7 +161,7 @@ func TestLoginFlowAndSessionRPC(t *testing.T) {
 
 	// 5. authenticate RPC correct → session_info payload + uid.
 	rec = rpc(mux, "/web/session/authenticate", "call",
-		`{"db":"godoo_backend","login":"admin","password":"admin"}`, nil)
+		`{"db":"kisbook_backend","login":"admin","password":"admin"}`, nil)
 	var env1 struct {
 		Result map[string]any `json:"result"`
 		Error  any            `json:"error"`
@@ -172,7 +172,7 @@ func TestLoginFlowAndSessionRPC(t *testing.T) {
 	if env1.Error != nil {
 		t.Fatalf("authenticate error: %s", rec.Body.String())
 	}
-	if env1.Result["username"] != "admin" || env1.Result["db"] != "godoo_backend" {
+	if env1.Result["username"] != "admin" || env1.Result["db"] != "kisbook_backend" {
 		t.Fatalf("authenticate result = %v", env1.Result)
 	}
 	uid, _ := env1.Result["uid"].(float64)
@@ -189,8 +189,8 @@ func TestLoginFlowAndSessionRPC(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `"username":"admin"`) {
 		t.Fatalf("authed get_session_info: %s", rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), `"support_url":"https://github.com/GodooERP/Godoo"`) {
-		t.Fatalf("support_url must point at the Godoo repo: %s", rec.Body.String())
+	if !strings.Contains(rec.Body.String(), `"support_url":"https://github.com/kisbook/kisbook"`) {
+		t.Fatalf("support_url must point at the Kisbook repo: %s", rec.Body.String())
 	}
 
 	// 7. destroy → subsequent get_session_info denied.

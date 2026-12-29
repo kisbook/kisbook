@@ -1,4 +1,4 @@
-module godoo
+module kisbook
 
 go 1.27
 

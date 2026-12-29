@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"testing"
 
-	"godoo/internal/orm"
+	"kisbook/internal/orm"
 )
 
 func TestXMLIDSeedAndEnsure(t *testing.T) {

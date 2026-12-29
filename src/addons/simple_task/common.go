@@ -1,6 +1,6 @@
 package simpletask
 
-import "godoo/internal/orm"
+import "kisbook/internal/orm"
 
 type Attrs = orm.Attrs
 type Rec = orm.Rec

@@ -29,8 +29,8 @@ func TestAuthenticateBindAndExpiry(t *testing.T) {
 	now := time.Now()
 	s.nowFunc = func() time.Time { return now }
 
-	sess := s.AuthenticateBind(1001, "admin", "godoo_backend", "fp")
-	if sess.UID != 1001 || sess.Login != "admin" || sess.DBName != "godoo_backend" {
+	sess := s.AuthenticateBind(1001, "admin", "kisbook_backend", "fp")
+	if sess.UID != 1001 || sess.Login != "admin" || sess.DBName != "kisbook_backend" {
 		t.Fatalf("bound session = %+v", sess)
 	}
 	// Sliding expiry: touch extends past the original deadline.

@@ -20,11 +20,11 @@ func TestDefaultsWithoutFile(t *testing.T) {
 	// temp dir by using explicit -d only; if a real ~/.odoorc exists this
 	// test could pick it up, so assert only the port default when unset
 	// via CLI by checking HTTPPort range validity instead.
-	cfg, err := Load([]string{"-d", "godoo_backend", "-r", "godoo"})
+	cfg, err := Load([]string{"-d", "kisbook_backend", "-r", "kisbook"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.DBName != "godoo_backend" {
+	if cfg.DBName != "kisbook_backend" {
 		t.Fatalf("DBName = %q", cfg.DBName)
 	}
 	if cfg.HTTPPort < 1 || cfg.HTTPPort > 65535 {
@@ -33,15 +33,15 @@ func TestDefaultsWithoutFile(t *testing.T) {
 }
 
 func TestFileThenCLIPrecedence(t *testing.T) {
-	path := writeConf(t, "[options]\nhttp_port = 8070\ndb_user = godoo\ndb_password = 123\nlog_level = debug\n")
-	cfg, err := Load([]string{"-c", path, "-d", "godoo_backend"})
+	path := writeConf(t, "[options]\nhttp_port = 8070\ndb_user = kisbook\ndb_password = 123\nlog_level = debug\n")
+	cfg, err := Load([]string{"-c", path, "-d", "kisbook_backend"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.HTTPPort != 8070 || cfg.DBUser != "godoo" || cfg.LogLevel != "debug" {
+	if cfg.HTTPPort != 8070 || cfg.DBUser != "kisbook" || cfg.LogLevel != "debug" {
 		t.Fatalf("from file: %+v", cfg)
 	}
-	cfg, err = Load([]string{"-c", path, "-d", "godoo_backend", "-p", "9999"})
+	cfg, err = Load([]string{"-c", path, "-d", "kisbook_backend", "-p", "9999"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,16 +51,16 @@ func TestFileThenCLIPrecedence(t *testing.T) {
 }
 
 func TestXMLRPCPortAliasOnlyWithoutHTTPPort(t *testing.T) {
-	path := writeConf(t, "[options]\nxmlrpc_port = 8069\ndb_user = godoo\n")
-	cfg, err := Load([]string{"-c", path, "-d", "godoo_backend"})
+	path := writeConf(t, "[options]\nxmlrpc_port = 8069\ndb_user = kisbook\n")
+	cfg, err := Load([]string{"-c", path, "-d", "kisbook_backend"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.HTTPPort != 8069 {
 		t.Fatalf("xmlrpc_port alias: HTTPPort = %d, want 8069", cfg.HTTPPort)
 	}
-	path = writeConf(t, "[options]\nxmlrpc_port = 8069\nhttp_port = 8070\ndb_user = godoo\n")
-	cfg, err = Load([]string{"-c", path, "-d", "godoo_backend"})
+	path = writeConf(t, "[options]\nxmlrpc_port = 8069\nhttp_port = 8070\ndb_user = kisbook\n")
+	cfg, err = Load([]string{"-c", path, "-d", "kisbook_backend"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,13 +70,13 @@ func TestXMLRPCPortAliasOnlyWithoutHTTPPort(t *testing.T) {
 }
 
 func TestMissingExplicitConfigErrors(t *testing.T) {
-	if _, err := Load([]string{"-c", filepath.Join(t.TempDir(), "nope.conf"), "-d", "godoo_backend"}); err == nil {
+	if _, err := Load([]string{"-c", filepath.Join(t.TempDir(), "nope.conf"), "-d", "kisbook_backend"}); err == nil {
 		t.Fatal("expected error for missing -c file")
 	}
 }
 
 func TestSingleDatabaseRequired(t *testing.T) {
-	path := writeConf(t, "[options]\ndb_user = godoo\n")
+	path := writeConf(t, "[options]\ndb_user = kisbook\n")
 	if _, err := Load([]string{"-c", path}); err == nil {
 		t.Fatal("expected error without -d")
 	}
@@ -86,8 +86,8 @@ func TestSingleDatabaseRequired(t *testing.T) {
 }
 
 func TestUnknownOptionWarnsAndStored(t *testing.T) {
-	path := writeConf(t, "[options]\ndb_user = godoo\nsome_future_key = x\n")
-	cfg, err := Load([]string{"-c", path, "-d", "godoo_backend"})
+	path := writeConf(t, "[options]\ndb_user = kisbook\nsome_future_key = x\n")
+	cfg, err := Load([]string{"-c", path, "-d", "kisbook_backend"})
 	if err != nil {
 		t.Fatal(err)
 	}

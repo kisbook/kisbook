@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"godoo/internal/auth"
-	"godoo/internal/orm"
+	"kisbook/internal/auth"
+	"kisbook/internal/orm"
 )
 
 // init makes the base module available to manifest-based addon

@@ -1,4 +1,4 @@
-// Package session provides server-side sessions for the Godoo web layer,
+// Package session provides server-side sessions for the Kisbook web layer,
 // mirroring Odoo's model (o.d. http.Session): an opaque session_id cookie
 // maps to server-side state with a sliding inactivity expiry (default
 // 7 days, Odoo's SESSION_LIFETIME).

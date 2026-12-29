@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"godoo/internal/orm"
+	"kisbook/internal/orm"
 )
 
 func seededActionID(t *testing.T, newEnv func() *orm.Env) int {

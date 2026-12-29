@@ -17,9 +17,9 @@ func TestRedisStore(t *testing.T) {
 	defer client.Close()
 	ctx := context.Background()
 	if err := client.Ping(ctx).Err(); err != nil {
-		// scripts/check.sh sets GODOO_REQUIRE_INTEGRATION=1 so a missing
+		// scripts/check.sh sets KISBOOK_REQUIRE_INTEGRATION=1 so a missing
 		// Redis fails the gate instead of silently skipping (F7.1).
-		if os.Getenv("GODOO_REQUIRE_INTEGRATION") == "1" {
+		if os.Getenv("KISBOOK_REQUIRE_INTEGRATION") == "1" {
 			t.Fatalf("redis unreachable (integration required): %v", err)
 		}
 		t.Skipf("redis unreachable: %v", err)
@@ -30,7 +30,7 @@ func TestRedisStore(t *testing.T) {
 	defer client.FlushDB(ctx)
 
 	s := NewRedisStore(client, time.Minute)
-	sess := s.AuthenticateBind(1001, "admin", "godoo_backend", "fp")
+	sess := s.AuthenticateBind(1001, "admin", "kisbook_backend", "fp")
 	if sess.UID != 1001 || sess.Login != "admin" {
 		t.Fatalf("bound session = %+v", sess)
 	}

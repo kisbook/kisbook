@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"godoo/internal/orm"
+	"kisbook/internal/orm"
 )
 
 func loginCookie(t *testing.T, mux http.Handler) *http.Cookie {

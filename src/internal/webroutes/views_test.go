@@ -3,7 +3,7 @@ package webroutes
 import (
 	"testing"
 
-	"godoo/internal/orm"
+	"kisbook/internal/orm"
 )
 
 // Embedded relational archs (e.g. line_ids <list> in a form) require the

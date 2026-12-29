@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"godoo/internal/orm"
+	"kisbook/internal/orm"
 )
 
 // call_kw dispatch (framework phase): search/search_read/read/create/

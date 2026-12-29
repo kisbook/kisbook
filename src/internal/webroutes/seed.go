@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"godoo/internal/orm"
+	"kisbook/internal/orm"
 )
 
 // registerSeedXMLID binds a Go-seeded metadata record to a stable
@@ -109,7 +109,7 @@ func SeedMetadata(env *orm.Env, loadedModules []string) error {
 	// next boot. The preferences arch mirrors Python's
 	// view_users_form_simple_modif (header, Preferences/Calendar/
 	// Security notebook pages, Update Preferences footer), limited to
-	// fields and buttons Godoo implements: the API-keys and devices
+	// fields and buttons Kisbook implements: the API-keys and devices
 	// sections of Python's Security page are omitted (their models do
 	// not exist yet), as is the "add a language" action button.
 	prefsArch := `<form string="My Preferences" edit="1"><sheet>` +

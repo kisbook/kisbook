@@ -1,12 +1,12 @@
 //go:build contract
 
-// Package contract live-compares Godoo's HTTP/RPC surface against the
+// Package contract live-compares Kisbook's HTTP/RPC surface against the
 // Python Odoo 19 reference (read-only probes on the Python side).
 //
-// Run (both servers up; Godoo ideally on a scratch DB):
+// Run (both servers up; Kisbook ideally on a scratch DB):
 //
 //	go test -tags contract ./tests/contract/ -count=1 -v \
-//	  -contract.godoo=http://127.0.0.1:8072 \
+//	  -contract.kisbook=http://127.0.0.1:8072 \
 //	  -contract.python=http://127.0.0.1:8069
 //
 // Unreachable servers skip with a reason (scripts/check.sh treats the
@@ -29,11 +29,11 @@ import (
 )
 
 var (
-	godooURL   = flag.String("contract.godoo", "http://127.0.0.1:8070", "Godoo base URL")
-	pythonURL  = flag.String("contract.python", "http://127.0.0.1:8069", "Python reference base URL")
-	godooPass  = flag.String("contract.godoo-pass", "admin", "Godoo admin password")
-	pythonPass = flag.String("contract.python-pass", "123", "Python admin password")
-	strict     = flag.Bool("contract.strict", false, "fail instead of skip when a server is unreachable")
+	kisbookURL  = flag.String("contract.kisbook", "http://127.0.0.1:8070", "Kisbook base URL")
+	pythonURL   = flag.String("contract.python", "http://127.0.0.1:8069", "Python reference base URL")
+	kisbookPass = flag.String("contract.kisbook-pass", "admin", "Kisbook admin password")
+	pythonPass  = flag.String("contract.python-pass", "123", "Python admin password")
+	strict      = flag.Bool("contract.strict", false, "fail instead of skip when a server is unreachable")
 )
 
 type client struct {
@@ -132,15 +132,15 @@ func asMap(v any) map[string]any {
 }
 
 func TestContractAgainstPythonReference(t *testing.T) {
-	gOK, pOK := probe(*godooURL), probe(*pythonURL)
+	gOK, pOK := probe(*kisbookURL), probe(*pythonURL)
 	if !gOK || !pOK {
-		msg := fmt.Sprintf("contract servers unreachable (godoo=%v python=%v); start Godoo on %s and Python reference on %s", gOK, pOK, *godooURL, *pythonURL)
+		msg := fmt.Sprintf("contract servers unreachable (kisbook=%v python=%v); start Kisbook on %s and Python reference on %s", gOK, pOK, *kisbookURL, *pythonURL)
 		if *strict {
 			t.Fatalf("%s", msg)
 		}
 		t.Skip(msg)
 	}
-	g := newClient(t, *godooURL, "admin", *godooPass)
+	g := newClient(t, *kisbookURL, "admin", *kisbookPass)
 	p := newClient(t, *pythonURL, "admin", *pythonPass)
 
 	// --- session_info core keys on both sides -------------------------
@@ -148,7 +148,7 @@ func TestContractAgainstPythonReference(t *testing.T) {
 	pInfo := asMap(p.rpc(t, "/web/session/get_session_info", map[string]any{}))
 	for _, key := range []string{"uid", "username", "name", "user_companies"} {
 		if _, ok := gInfo[key]; !ok {
-			t.Errorf("godoo session_info missing key %q", key)
+			t.Errorf("kisbook session_info missing key %q", key)
 		}
 		if _, ok := pInfo[key]; !ok {
 			t.Errorf("python session_info missing key %q (reference shape changed?)", key)
@@ -161,16 +161,16 @@ func TestContractAgainstPythonReference(t *testing.T) {
 	for _, fname := range []string{"login", "name", "company_id"} {
 		gf, pf := asMap(gFG[fname]), asMap(pFG[fname])
 		if gf["type"] != pf["type"] {
-			t.Errorf("res.users.%s type: godoo=%v python=%v", fname, gf["type"], pf["type"])
+			t.Errorf("res.users.%s type: kisbook=%v python=%v", fname, gf["type"], pf["type"])
 		}
 	}
 	if asMap(gFG["login"])["required"] != asMap(pFG["login"])["required"] {
-		t.Errorf("res.users.login required differs: godoo=%v python=%v",
+		t.Errorf("res.users.login required differs: kisbook=%v python=%v",
 			asMap(gFG["login"])["required"], asMap(pFG["login"])["required"])
 	}
 
 	// --- get_views res.users list contains <list> and login field ----
-	for name, c := range map[string]*client{"godoo": g, "python": p} {
+	for name, c := range map[string]*client{"kisbook": g, "python": p} {
 		// OWL shape: args = [[ [view_id|null, view_type], ... ]]
 		views := asMap(c.callKW(t, "res.users", "get_views", []any{[]any{[]any{nil, "list"}}}, nil))
 		arch := fmt.Sprint(asMap(asMap(views["views"])["list"])["arch"])
@@ -180,7 +180,7 @@ func TestContractAgainstPythonReference(t *testing.T) {
 	}
 
 	// --- load_menus non-trivial on both (GET endpoint, same URL) -------
-	for name, c := range map[string]*client{"godoo": g, "python": p} {
+	for name, c := range map[string]*client{"kisbook": g, "python": p} {
 		resp, err := c.hc.Get(c.base + "/web/webclient/load_menus")
 		if err != nil {
 			t.Errorf("%s load_menus GET: %v", name, err)
@@ -198,7 +198,7 @@ func TestContractAgainstPythonReference(t *testing.T) {
 	}
 
 	// --- search admin on both -----------------------------------------
-	for name, c := range map[string]*client{"godoo": g, "python": p} {
+	for name, c := range map[string]*client{"kisbook": g, "python": p} {
 		found := c.callKW(t, "res.users", "search", []any{[]any{[]any{"login", "=", "admin"}}}, nil)
 		arr, _ := found.([]any)
 		if len(arr) != 1 {
@@ -206,22 +206,22 @@ func TestContractAgainstPythonReference(t *testing.T) {
 		}
 	}
 
-	// --- Godoo-only CRUD round-trip (scratch/write side) --------------
+	// --- Kisbook-only CRUD round-trip (scratch/write side) --------------
 	login := fmt.Sprintf("contract_%d", time.Now().Unix())
 	created := g.callKW(t, "res.users", "create", []any{map[string]any{"login": login, "name": "Contract Probe"}}, nil)
 	cid := int(created.(float64))
 	read := g.callKW(t, "res.users", "read", []any{[]any{cid}}, map[string]any{"fields": []any{"login", "name"}}).([]any)
 	if len(read) != 1 || asMap(read[0])["login"] != login {
-		t.Fatalf("godoo CRUD read-back = %v, want login %s", read, login)
+		t.Fatalf("kisbook CRUD read-back = %v, want login %s", read, login)
 	}
 	g.callKW(t, "res.users", "write", []any{[]any{cid}, map[string]any{"name": "Contract Probe 2"}}, nil)
 	read = g.callKW(t, "res.users", "read", []any{[]any{cid}}, map[string]any{"fields": []any{"name"}}).([]any)
 	if asMap(read[0])["name"] != "Contract Probe 2" {
-		t.Fatalf("godoo CRUD write not visible: %v", read)
+		t.Fatalf("kisbook CRUD write not visible: %v", read)
 	}
 	g.callKW(t, "res.users", "unlink", []any{[]any{cid}}, nil)
 	gone := g.callKW(t, "res.users", "search", []any{[]any{[]any{"login", "=", login}}}, nil)
 	if arr, _ := gone.([]any); len(arr) != 0 {
-		t.Fatalf("godoo CRUD unlink left record: %v", gone)
+		t.Fatalf("kisbook CRUD unlink left record: %v", gone)
 	}
 }

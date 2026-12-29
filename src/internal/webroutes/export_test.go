@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"godoo/internal/orm"
+	"kisbook/internal/orm"
 )
 
 func exportRPC(t *testing.T, mux http.Handler, cookie *http.Cookie, path, params string) any {

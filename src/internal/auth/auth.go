@@ -1,6 +1,6 @@
 // Package auth handles password hashing/verification for res.users.
 // Format mirrors Odoo's pbkdf2_sha512 scheme (own Go-native records in
-// the godoo database; no Python hash compatibility needed):
+// the kisbook database; no Python hash compatibility needed):
 //
 //	pbkdf2-sha512$<rounds>$<salt b64>$<hash b64>
 package auth

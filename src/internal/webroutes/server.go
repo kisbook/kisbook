@@ -14,13 +14,13 @@ import (
 	"net/http"
 	"strings"
 
-	"godoo/internal/addons/base"
-	"godoo/internal/addons/web"
-	"godoo/internal/assets"
-	"godoo/internal/auth"
-	"godoo/internal/config"
-	"godoo/internal/orm"
-	"godoo/internal/session"
+	"kisbook/internal/addons/base"
+	"kisbook/internal/addons/web"
+	"kisbook/internal/assets"
+	"kisbook/internal/auth"
+	"kisbook/internal/config"
+	"kisbook/internal/orm"
+	"kisbook/internal/session"
 )
 
 //go:embed templates/login.html

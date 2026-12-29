@@ -2,7 +2,7 @@ package orm
 
 import "fmt"
 
-// ModelBuilder assembles one ModelDef fluently (the orm-godoo DSL style).
+// ModelBuilder assembles one ModelDef fluently (the orm-kisbook DSL style).
 // The built ModelDefs are exactly what LoadRegistry composes: builders
 // are sugar over the same runtime metadata as the verbose literals.
 type ModelBuilder struct{ def ModelDef }

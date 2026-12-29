@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"godoo/internal/orm"
+	"kisbook/internal/orm"
 )
 
 // /web/action/load for ir.actions.act_window only, mirroring

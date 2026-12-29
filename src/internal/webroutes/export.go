@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"godoo/internal/orm"
+	"kisbook/internal/orm"
 )
 
 // Export endpoints used by the list-view export dialog and direct

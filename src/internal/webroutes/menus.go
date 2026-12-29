@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"godoo/internal/orm"
+	"kisbook/internal/orm"
 )
 
 type menuRec struct {
@@ -153,5 +153,5 @@ func (s *Server) handleLoadMenus(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleWebManifest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/manifest+json")
-	_, _ = w.Write([]byte(`{"name":"Godoo","short_name":"Godoo","display":"standalone","start_url":"/web"}`))
+	_, _ = w.Write([]byte(`{"name":"Kisbook","short_name":"Kisbook","display":"standalone","start_url":"/web"}`))
 }

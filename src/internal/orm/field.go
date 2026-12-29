@@ -27,7 +27,7 @@ func Integer(name string, a Attrs) FieldDef {
 }
 
 // LongText is a long-text field. (The builder DSL in field_builder.go
-// uses Text for char fields, following the orm-godoo prototype.)
+// uses Text for char fields, following the orm-kisbook prototype.)
 func LongText(name string, a Attrs) FieldDef { return FieldDef{Name: name, Type: "text", Attrs: a} }
 
 // Boolean is a boolean field.

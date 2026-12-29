@@ -2,7 +2,7 @@
   "name": "base",
   "depends": [],
   "modules": ["base"],
-  "package": "godoo/internal/addons/base",
+  "package": "kisbook/internal/addons/base",
   "data": [],
   "demo": []
 }

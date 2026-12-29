@@ -39,7 +39,7 @@ type Config struct {
 	Warnings []string
 }
 
-// Defaults mirrors Odoo's hardcoded defaults, except http_port: Godoo
+// Defaults mirrors Odoo's hardcoded defaults, except http_port: Kisbook
 // defaults to 8070 (Python reference uses 8069).
 func Defaults() *Config {
 	return &Config{
@@ -54,7 +54,7 @@ func Defaults() *Config {
 	}
 }
 
-// knownKeys are config-file options Godoo understands (others warn, like Odoo).
+// knownKeys are config-file options Kisbook understands (others warn, like Odoo).
 var knownKeys = map[string]bool{
 	"admin_passwd": true, "db_host": true, "db_port": true, "db_user": true,
 	"db_password": true, "db_name": true, "db_list": true, "db_template": true,
@@ -107,7 +107,7 @@ func Load(args []string) (*Config, error) {
 	cliDBPort = cfg.DBPort
 	cliRedisPort = cfg.RedisPort
 
-	fs := flag.NewFlagSet("godoo", flag.ContinueOnError)
+	fs := flag.NewFlagSet("kisbook", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&cliConfigPath, "c", "", "config file")
 	fs.StringVar(&cliConfigPath, "config", "", "config file")
@@ -220,10 +220,10 @@ func Load(args []string) (*Config, error) {
 func (c *Config) validate() error {
 	names := splitList(c.DBName)
 	if len(names) == 0 {
-		return fmt.Errorf("-d/--database is required (godoo supports a single database)")
+		return fmt.Errorf("-d/--database is required (kisbook supports a single database)")
 	}
 	if len(names) > 1 {
-		return fmt.Errorf("godoo supports a single database, got %d names in -d", len(names))
+		return fmt.Errorf("kisbook supports a single database, got %d names in -d", len(names))
 	}
 	c.DBName = names[0]
 	if c.HTTPPort < 1 || c.HTTPPort > 65535 {
