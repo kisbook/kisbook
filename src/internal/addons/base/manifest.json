@@ -2,5 +2,7 @@
   "name": "base",
   "depends": [],
   "modules": ["base"],
-  "package": "godoo/internal/addons/base"
+  "package": "godoo/internal/addons/base",
+  "data": [],
+  "demo": []
 }

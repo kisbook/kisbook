@@ -5,6 +5,30 @@ current tree (`TODO.md`, git log, live :8070 health). `Godoo.json` is the
 earlier 2026-12-18 session export and is now stale (pre-dates the
 `simple_task` module and several browser fixes); this file supersedes it._
 
+> **Update 2026-12-28 — framework phases F1+F2 landed** (uncommitted at
+> the time of writing; see `docs/FRAMEWORK_PLAN.md` for the full phased
+> plan and `docs/GAP.md`/`docs/develop.md` for gaps/developer docs):
+>
+> - **F1 Engine correctness:** `ondelete` referential actions (default:
+>   optional→set null, required→restrict), server-side required/selection
+>   validation, `active` archiving filter (`active_test=false`), engine
+>   UNIQUE constraints (SQL parity incl. archived rows), `_order`/
+>   `_description`, `String()`/`Help()` builders, labelled selections.
+>   `simple_task` restored to Python parity on these points.
+> - **F2 Data lifecycle:** generic manifest-driven XML+CSV loader with
+>   xmlid upsert-on-change and `noupdate`; discovery-driven boot install
+>   + seeding (bespoke `simple_task` seeder deleted); xmlid hygiene
+>   (orphan cleanup, unique index, stable `SeedMetadata` xmlids);
+>   import by external ID (`Env.UpsertByXMLID` +
+>   `POST /web/import/load_records`).
+> - Verified: full `go test ./...` green (88 test functions), live RPC
+>   gates on scratch DBs (fresh-database seeding, reboot idempotency).
+>   Still open next: **F3 security platform** (groups/ACL/record rules —
+>   until then any authenticated user has full model access), then
+>   F4 compute/perf, F5 web completeness, F6 platform services,
+>   F7 assets/ops. §2–§3 below predate F1/F2; treat the phase table in
+>   `docs/FRAMEWORK_PLAN.md` as current for framework scheduling.
+
 ## 1. Purpose
 
 Godoo replaces Odoo's Python runtime and ORM with a **high-concurrency,
@@ -51,7 +75,7 @@ DB `godoo_backend` (user `godoo`), created by the server at boot via
 | Phase 4 — PostgreSQL store | ✅ Done (5/5): generic JSONB storage (`godoo_records`, counters, sequences) behind `orm.Store`; in-memory store for tests; `BeginTx` commit/rollback used per `call_kw` |
 | Phase 5 — Relational fields | ⚠️ Mostly implemented during Phase 6, checkboxes stale: domain compiler, x2many commands 0–6, relational reads (`FieldValue`), basic `onchange`. Remaining: batch loading without N+1, onchange hardening + tests |
 | Phase 6 — Web plumbing/UI | ✅ 11/12: sessions/login (pbkdf2, in-memory sessions, CSRF incl. double-submit cookie surviving restarts), `call_kw` + path-style variant, `web_*` specification protocol, `get_views` (ancestor + descendant xpath composition, aggregated `models`), `load_menus`, `action/load` (act_window only; stored Python domain/context → explicit error), translations/version_info/image/service-worker endpoints, asset bundler (JS ESM→`odoo.define` transpiler, XML template registration, libsass-compiled CSS) served at `/web/assets/...`. Remaining: lazy graph/pivot bundles, deeper `session_info` |
-| Business modules | `base` minimal (users/company/currency + metadata models). **`simple_task` done** (models/computes ported, XML views in `src/addons/simple_task/views/`, demo seed idempotent, browser-verified list/form/lines). `res.partner` (full) and `sale` not yet |
+| Business modules | `base` minimal (users/company/currency + metadata models). **`simple_task` done** (models/computes ported, XML views in `src/addons/simple_task/views/`, demo seed idempotent, browser-verified list/form/lines). `sale` not yet (contacts/partners deferred to a future addon, not framework `base`) |
 | Deferred post-MVP | ACL/`ir.rule`, advanced computed fields, templates/email, PDF, real-time bus, cron, binary attachments/import-export |
 
 Browser bugs found and fixed via headless-Chromium console capture:
@@ -78,9 +102,8 @@ subtotals) with no console errors.
    `TODO.md` checkboxes (Phase 5 items done, Phase 8 `simple_task`,
    Phase 6 browser iteration); fill `README.md` with start commands
    (canonical commands live in `AGENTS.md`).
-2. **Phase 7 gates:** add a minimal `res.partner` (needed by
-   `res.users.partner_id` / `session_info`), then formalize the CRUD-loop
-   acceptance (create/read/search/write/unlink on partner/users/tasks via
+2. **Phase 7 gates:** formalize the CRUD-loop acceptance
+   (create/read/search/write/unlink on users/company/tasks via
    OWL + rollback-on-error), and the relations/onchange integration gate.
 3. **Phase 5 remainder:** batch relation loading for nested `web_read`
    (avoid N+1), proper `onchange` semantics + live-update tests; domain
@@ -91,8 +114,8 @@ subtotals) with no console errors.
    sample; decide pivot/graph — implement `web_read_group`/`read_group`
    or trim seeded `view_mode`s until implemented; lazy-bundle loading
    (graph/pivot) through the bundler.
-5. **Phase 8 business modules:** finish `addons/base` (`res.partner`,
-   `res.currency` completion, `mail.thread` mixin as needed), then `sale`
+5. **Phase 8 business modules:** finish `addons/base` (`res.currency`
+   completion, `mail.thread` mixin as needed), then `sale`
    — first decide whether to reconstruct the deleted `go_sale` sale spec
    from Odoo semantics or drop it from scope.
 6. **Regression harness in-repo:** persist today's ad-hoc probes as a

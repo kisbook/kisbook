@@ -2,21 +2,48 @@ package webroutes
 
 import (
 	"fmt"
+	"strings"
 
 	"godoo/internal/orm"
 )
 
+// registerSeedXMLID binds a Go-seeded metadata record to a stable
+// xmlid (F2) so external references and import/export resolve it
+// across boots. No-op when ir.model.data is not registered.
+func registerSeedXMLID(env *orm.Env, xmlid, model string, id int) error {
+	if env.Reg.Models[orm.XMLIDModel] == nil || id == 0 {
+		return nil
+	}
+	mod, name, ok := strings.Cut(xmlid, ".")
+	if !ok {
+		return fmt.Errorf("seed xmlid %q: want module.name", xmlid)
+	}
+	if err := env.RegisterXMLID(mod, name, model, id); err != nil {
+		return fmt.Errorf("register seed xmlid %s: %w", xmlid, err)
+	}
+	return nil
+}
+
 // SeedMetadata installs framework metadata records (module registry rows,
 // a Users action/menu, res.users list/form views) on first boot. It is
-// idempotent: existing records are never duplicated or reset.
+// idempotent: existing records are never duplicated or reset. Seeded
+// records get stable xmlids under the "base" module (F2).
 func SeedMetadata(env *orm.Env, loadedModules []string) error {
 	for _, name := range loadedModules {
-		if ids := env.Store.Search("ir.module.module", "name", name); len(ids) == 0 {
-			if _, err := env.Create("ir.module.module", orm.Attrs{
+		var modID int
+		if ids := env.Store.Search("ir.module.module", "name", name); len(ids) > 0 {
+			modID = ids[0]
+		} else {
+			var err error
+			modID, err = env.Create("ir.module.module", orm.Attrs{
 				"name": name, "state": "installed",
-			}); err != nil {
+			})
+			if err != nil {
 				return fmt.Errorf("seed module %s: %w", name, err)
 			}
+		}
+		if err := registerSeedXMLID(env, "base.module_"+name, "ir.module.module", modID); err != nil {
+			return err
 		}
 	}
 
@@ -33,21 +60,48 @@ func SeedMetadata(env *orm.Env, loadedModules []string) error {
 			return fmt.Errorf("seed users action: %w", err)
 		}
 	}
+	if err := registerSeedXMLID(env, "base.action_res_users", "ir.actions.act_window", actionID); err != nil {
+		return err
+	}
 
-	// Settings app menu + Users child menu.
-	if ids := env.Store.Search("ir.ui.menu", "name", "Settings"); len(ids) == 0 {
-		appID, err := env.Create("ir.ui.menu", orm.Attrs{
+	// Settings app menu + Users child menu (find-or-create each, so
+	// pre-existing databases missing the child still gain it).
+	settingsID := 0
+	if ids := env.Store.Search("ir.ui.menu", "name", "Settings"); len(ids) > 0 {
+		settingsID = ids[0]
+	} else {
+		var err error
+		settingsID, err = env.Create("ir.ui.menu", orm.Attrs{
 			"name": "Settings", "sequence": 10,
 		})
 		if err != nil {
 			return fmt.Errorf("seed settings menu: %w", err)
 		}
-		if _, err := env.Create("ir.ui.menu", orm.Attrs{
-			"name": "Users", "parent_id": appID, "sequence": 10,
+	}
+	if err := registerSeedXMLID(env, "base.menu_settings", "ir.ui.menu", settingsID); err != nil {
+		return err
+	}
+	usersMenuID := 0
+	for _, mid := range env.Store.Search("ir.ui.menu", "name", "Users") {
+		if rec, ok := env.Store.Get("ir.ui.menu", mid); ok {
+			if pid, _ := orm.ToInt(rec["parent_id"]); pid == settingsID {
+				usersMenuID = mid
+				break
+			}
+		}
+	}
+	if usersMenuID == 0 {
+		var err error
+		usersMenuID, err = env.Create("ir.ui.menu", orm.Attrs{
+			"name": "Users", "parent_id": settingsID, "sequence": 10,
 			"action": fmt.Sprintf("ir.actions.act_window,%d", actionID),
-		}); err != nil {
+		})
+		if err != nil {
 			return fmt.Errorf("seed users menu: %w", err)
 		}
+	}
+	if err := registerSeedXMLID(env, "base.menu_users", "ir.ui.menu", usersMenuID); err != nil {
+		return err
 	}
 
 	// System views, upserted by name: databases created before a view
@@ -86,31 +140,39 @@ func SeedMetadata(env *orm.Env, loadedModules []string) error {
 		`</sheet></form>`
 	views := []struct {
 		name     string
+		xmlid    string
 		model    string
 		arch     string
 		priority int
 	}{
-		{"res.users.list", "res.users", `<list string="Users"><field name="login"/><field name="name"/><field name="active"/><field name="company_id"/></list>`, 16},
-		{"res.users.form", "res.users", `<form string="User"><field name="login"/><field name="name"/><field name="lang"/><field name="company_id"/><field name="active"/></form>`, 16},
-		{"res.users.preferences.form", "res.users", prefsArch, 18},
-		{"change.password.own.form", "change.password.own", `<form string="Change Password"><group><field name="new_password" password="True" required="1"/><field name="confirm_password" password="True" required="1"/></group><footer><button name="change_password" type="object" string="Change Password" class="btn-primary" data-hotkey="q"/><button special="cancel" string="Cancel" class="btn-secondary" data-hotkey="x"/></footer></form>`, 16},
+		{"res.users.list", "base.view_users_tree", "res.users", `<list string="Users"><field name="login"/><field name="name"/><field name="active"/><field name="company_id"/></list>`, 16},
+		{"res.users.form", "base.view_users_form", "res.users", `<form string="User"><field name="login"/><field name="name"/><field name="lang"/><field name="company_id"/><field name="active"/></form>`, 16},
+		{"res.users.preferences.form", "base.view_users_form_simple_modif", "res.users", prefsArch, 18},
+		{"change.password.own.form", "base.view_change_password_own_form", "change.password.own", `<form string="Change Password"><group><field name="new_password" password="True" required="1"/><field name="confirm_password" password="True" required="1"/></group><footer><button name="change_password" type="object" string="Change Password" class="btn-primary" data-hotkey="q"/><button special="cancel" string="Cancel" class="btn-secondary" data-hotkey="x"/></footer></form>`, 16},
 	}
 	for _, v := range views {
+		var viewID int
 		if ids := env.Store.Search("ir.ui.view", "name", v.name); len(ids) > 0 {
-			rec, _ := env.Store.Get("ir.ui.view", ids[0])
+			viewID = ids[0]
+			rec, _ := env.Store.Get("ir.ui.view", viewID)
 			if rec["arch_base"] != v.arch {
-				if err := env.Write("ir.ui.view", []int{ids[0]}, orm.Attrs{
+				if err := env.Write("ir.ui.view", []int{viewID}, orm.Attrs{
 					"arch_base": v.arch, "priority": v.priority, "model": v.model,
 				}); err != nil {
 					return fmt.Errorf("seed view %s: %w", v.name, err)
 				}
 			}
-			continue
+		} else {
+			var err error
+			viewID, err = env.Create("ir.ui.view", orm.Attrs{
+				"name": v.name, "model": v.model, "arch_base": v.arch, "priority": v.priority,
+			})
+			if err != nil {
+				return fmt.Errorf("seed view %s: %w", v.name, err)
+			}
 		}
-		if _, err := env.Create("ir.ui.view", orm.Attrs{
-			"name": v.name, "model": v.model, "arch_base": v.arch, "priority": v.priority,
-		}); err != nil {
-			return fmt.Errorf("seed view %s: %w", v.name, err)
+		if err := registerSeedXMLID(env, v.xmlid, "ir.ui.view", viewID); err != nil {
+			return err
 		}
 	}
 

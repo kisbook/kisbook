@@ -48,6 +48,11 @@ func Selection(name string, opts []string, a Attrs) FieldDef {
 	return FieldDef{Name: name, Type: "selection", Attrs: With(a, "selection", opts)}
 }
 
+// SelectionPairs is a selection field with labelled options.
+func SelectionPairs(name string, opts []SelectionOption, a Attrs) FieldDef {
+	return FieldDef{Name: name, Type: "selection", Attrs: With(a, "selection", opts)}
+}
+
 // Many2one is a many2one field to comodel.
 func Many2one(name, comodel string, a Attrs) FieldDef {
 	return FieldDef{Name: name, Type: "many2one", Attrs: With(a, "comodel", comodel)}

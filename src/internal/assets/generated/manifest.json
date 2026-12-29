@@ -1,0 +1,32 @@
+{
+  "bundles": {
+    "web._assets_helpers": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "web.assets_backend": {
+      "sha256": "ea5ca258cfc3530c6c93ac24955f7315579ef7b3906163fb120622a26e3ddc2f",
+      "bytes": 803768
+    },
+    "web.assets_backend_lazy": {
+      "sha256": "4d827b0e9227ab411a7bf13091ceee4c8d94807c44eaf5b861b542fdd8508ca0",
+      "bytes": 2249
+    },
+    "web.assets_backend_lazy_dark": {
+      "sha256": "4d827b0e9227ab411a7bf13091ceee4c8d94807c44eaf5b861b542fdd8508ca0",
+      "bytes": 2249
+    },
+    "web.assets_web": {
+      "sha256": "ea5ca258cfc3530c6c93ac24955f7315579ef7b3906163fb120622a26e3ddc2f",
+      "bytes": 803768
+    },
+    "web.assets_web_dark": {
+      "sha256": "6db29e4b43d83251c424cc5aa594829ab4e14056d09b2dbf1137799f2405b1d1",
+      "bytes": 804160
+    },
+    "web.assets_web_print": {
+      "sha256": "d926b830c16e3a7bb0e081bf208d6e5af12392298fd8bddf01120c6e3ac752a5",
+      "bytes": 807889
+    }
+  }
+}

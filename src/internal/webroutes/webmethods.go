@@ -202,11 +202,11 @@ func (s *Server) rpcWebReadGroup(env *orm.Env, model string, p callKWParams) (an
 		unfoldSpec = specMap(p.Kwargs["specification"])
 	}
 	params := &readGroupParams{
-		aggregates:   aggregates,
-		unfoldSpec:   unfoldSpec,
-		autoUnfold:   kwargBool(p.Kwargs, "auto_unfold", false),
-		unfoldLimit:  kwargInt(p.Kwargs, "unfold_read_default_limit", 80),
-		openingInfo:  openingInfoByValue(p.Kwargs["opening_info"]),
+		aggregates:  aggregates,
+		unfoldSpec:  unfoldSpec,
+		autoUnfold:  kwargBool(p.Kwargs, "auto_unfold", false),
+		unfoldLimit: kwargInt(p.Kwargs, "unfold_read_default_limit", 80),
+		openingInfo: openingInfoByValue(p.Kwargs["opening_info"]),
 	}
 	groups, length := s.buildReadGroups(env, model, ids, groupby, params)
 	// Top-level limit/offset slice the group list; length is the total.
@@ -482,6 +482,10 @@ func sortBuckets(list []*readGroupBucket, fd *orm.Field, env *orm.Env, model str
 func selectionValues(fd *orm.Field) []string {
 	var out []string
 	switch sel := fd.Attrs["selection"].(type) {
+	case []orm.SelectionOption:
+		for _, o := range sel {
+			out = append(out, o.Value)
+		}
 	case []string:
 		out = append(out, sel...)
 	case []any:
@@ -509,8 +513,8 @@ func (s *Server) finishReadGroups(env *orm.Env, model string, list []*readGroupB
 	groups := make([]any, 0, len(list))
 	for idx, bucket := range list {
 		group := map[string]any{
-			fieldName:  bucket.formatted,
-			"__count":  len(bucket.ids),
+			fieldName: bucket.formatted,
+			"__count": len(bucket.ids),
 		}
 		for _, agg := range params.aggregates {
 			if agg == "__count" {

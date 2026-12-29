@@ -104,7 +104,7 @@ func TestMiscEndpoints(t *testing.T) {
 	// image placeholders always 200 png.
 	for _, path := range []string{
 		"/web/image?model=res.users&field=avatar_128&id=1001",
-		"/web/image/res.partner/null/avatar_128",
+		"/web/image/res.users/null/avatar_128",
 		"/web/binary/company_logo",
 	} {
 		req := httptest.NewRequest("GET", path, nil)

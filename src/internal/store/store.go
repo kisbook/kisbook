@@ -108,31 +108,24 @@ func InitSchema(ctx context.Context, cfg *config.Config) (*pgxpool.Pool, error) 
 		if _, err := pool.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm"); err != nil {
 			slog.Warn("could not create pg_trgm extension", "err", err)
 		}
-		for _, stmt := range []string{
-			`CREATE TABLE IF NOT EXISTS godoo_schema_version (
-				version integer PRIMARY KEY,
-				initialized_at timestamptz NOT NULL DEFAULT now())`,
-			`CREATE TABLE IF NOT EXISTS godoo_records (
-				model text NOT NULL,
-				id bigint NOT NULL,
-				data jsonb NOT NULL DEFAULT '{}'::jsonb,
-				PRIMARY KEY (model, id))`,
-			`CREATE INDEX IF NOT EXISTS godoo_records_model_idx ON godoo_records(model)`,
-			`CREATE TABLE IF NOT EXISTS godoo_counters (
-				model text PRIMARY KEY,
-				next_id bigint NOT NULL)`,
-			`CREATE TABLE IF NOT EXISTS godoo_sequences (
-				code text PRIMARY KEY,
-				value bigint NOT NULL)`,
-		} {
-			if _, err := pool.Exec(ctx, stmt); err != nil {
-				return err
-			}
+		// Baseline DDL + migrations run through the migration runner
+		// (F7.4, see migrations.go): fresh and legacy (pre-runner)
+		// databases converge to the current version under a lock.
+		if err := runMigrations(ctx, pool); err != nil {
+			return err
 		}
-		_, err := pool.Exec(ctx,
-			"INSERT INTO godoo_schema_version(version) VALUES($1) ON CONFLICT DO NOTHING",
-			SchemaVersion)
-		return err
+		// Xmlid uniqueness (F2): (module, name) must be unique among
+		// ir.model.data rows, which live inside the JSONB payload.
+		// Best-effort, outside the migration tx: pre-existing duplicate
+		// rows (created before this index existed) make creation fail —
+		// warn, don't block boot; RegisterXMLID's upsert-by-(module,name)
+		// remains the guard.
+		if _, err := pool.Exec(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS godoo_ir_model_data_unique
+			ON godoo_records ((data->>'module'), (data->>'name'))
+			WHERE model = 'ir.model.data'`); err != nil {
+			slog.Warn("could not create ir.model.data unique index (duplicate xmlids?)", "err", err)
+		}
+		return nil
 	}
 	if err := init(); err != nil {
 		pool.Close()

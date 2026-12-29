@@ -126,6 +126,24 @@ func (e *Env) Write(model string, ids []int, vals Attrs) error {
 			return fmt.Errorf("%s has no field %q", model, field)
 		}
 	}
+	// Validate merged candidates before any Put: required/selection
+	// only for written fields, UNIQUE on the full merged record.
+	onlyWritten := map[string]bool{}
+	for field := range vals {
+		onlyWritten[field] = true
+	}
+	for _, id := range ids {
+		candidate, _ := e.Store.Get(model, id)
+		for field, v := range vals {
+			candidate[field] = v
+		}
+		if err := e.validateFields(m, candidate, onlyWritten); err != nil {
+			return err
+		}
+		if err := e.validateUnique(m, candidate, id); err != nil {
+			return err
+		}
+	}
 	for field, v := range vals {
 		// Mark before AND after: moving a line from order A to order B must
 		// recompute both A (old value) and B (new value).
@@ -203,6 +221,14 @@ func (e *Env) Create(model string, vals Attrs) (int, error) {
 			}
 		}
 	}
+	// Validate (required/selection/UNIQUE) before allocating an id or
+	// persisting anything: a rejected create leaves no trace.
+	if err := e.validateFields(m, rec, nil); err != nil {
+		return 0, err
+	}
+	if err := e.validateUnique(m, rec, 0); err != nil {
+		return 0, err
+	}
 	id, err := e.Store.NextID(model)
 	if err != nil {
 		return 0, err
@@ -222,29 +248,215 @@ func (e *Env) Create(model string, vals Attrs) (int, error) {
 	return id, nil
 }
 
+// resolveOnDelete returns the effective referential action for a
+// many2one field: the explicit ondelete attr, else the locked default —
+// set null for optional fields, restrict for required fields.
+func resolveOnDelete(f *Field) string {
+	if od, _ := f.Attrs["ondelete"].(string); od != "" {
+		return od
+	}
+	if req, _ := f.Attrs["required"].(bool); req {
+		return "restrict"
+	}
+	return "set null"
+}
+
 // Unlink deletes records after resolving dependents (inverse values are
 // still needed to queue recomputes on the parent side).
+//
+// Referential actions are honored for every many2one pointing at a
+// deleted record: cascade deletes referencing records (recursively,
+// cycle-safe), set null clears the reference, restrict aborts the whole
+// unlink before anything is deleted, no action leaves the reference
+// dangling. Many2many id lists pointing at deleted records are cleaned.
 func (e *Env) Unlink(model string, ids []int) error {
-	m := e.Reg.Models[model]
-	if m == nil {
+	if e.Reg.Models[model] == nil {
 		return fmt.Errorf("unknown model %q", model)
 	}
-	for _, fn := range m.order {
-		e.mark(model, fn, ids)
+	ids = dedupe(ids)
+
+	// --- closure: collect every record that must go -----------------
+	deletion := map[string]map[int]bool{}
+	markForDeletion := func(m string, id int) bool {
+		if deletion[m] == nil {
+			deletion[m] = map[int]bool{}
+		}
+		if deletion[m][id] {
+			return false
+		}
+		deletion[m][id] = true
+		return true
 	}
+	type pair struct {
+		model string
+		id    int
+	}
+	var queue []pair
 	for _, id := range ids {
-		if err := e.Store.Delete(model, id); err != nil {
-			return err
+		if e.exists(model, id) && markForDeletion(model, id) {
+			queue = append(queue, pair{model, id})
 		}
 	}
-	for k := range e.todo { // deleted records never get recomputed
-		if k.Model == model {
-			for _, id := range ids {
-				delete(e.todo[k], id)
+	// set-null work: model -> field -> referencing record ids
+	setNulls := map[string]map[string][]int{}
+	addSetNull := func(m, field string, id int) {
+		if setNulls[m] == nil {
+			setNulls[m] = map[string][]int{}
+		}
+		setNulls[m][field] = append(setNulls[m][field], id)
+	}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		for _, rmName := range e.Reg.sortedModelNames() {
+			rm := e.Reg.Models[rmName]
+			for _, fn := range rm.order {
+				rf := rm.Fields[fn]
+				if rf.Type != "many2one" {
+					continue
+				}
+				co, _ := rf.Attrs["comodel"].(string)
+				if co != cur.model {
+					continue
+				}
+				refs := e.Search(rmName, fn, cur.id)
+				switch resolveOnDelete(rf) {
+				case "cascade":
+					for _, rid := range refs {
+						if markForDeletion(rmName, rid) {
+							queue = append(queue, pair{rmName, rid})
+						}
+					}
+				case "set null":
+					for _, rid := range refs {
+						if !deletion[rmName][rid] {
+							addSetNull(rmName, fn, rid)
+						}
+					}
+				case "restrict":
+					for _, rid := range refs {
+						if !deletion[rmName][rid] {
+							return NewUserError(
+								"cannot delete %s#%d: still referenced by %s.%s (record #%d)",
+								cur.model, cur.id, rmName, fn, rid)
+						}
+					}
+				case "no action":
+					// Deliberately leave dangling references.
+				}
 			}
 		}
 	}
+
+	// --- apply set-nulls (before deletion, so recompute marks on the
+	// referencing side see live records; targets may already be doomed)
+	for mName, fields := range setNulls {
+		for field, refIDs := range fields {
+			var live []int
+			for _, rid := range dedupe(refIDs) {
+				if !deletion[mName][rid] && e.exists(mName, rid) {
+					live = append(live, rid)
+				}
+			}
+			if len(live) == 0 {
+				continue
+			}
+			if err := e.Write(mName, live, Attrs{field: false}); err != nil {
+				return err
+			}
+		}
+	}
+
+	// --- clean many2many lists pointing at deleted records ----------
+	for _, rmName := range e.Reg.sortedModelNames() {
+		rm := e.Reg.Models[rmName]
+		for _, fn := range rm.order {
+			rf := rm.Fields[fn]
+			if rf.Type != "many2many" {
+				continue
+			}
+			co, _ := rf.Attrs["comodel"].(string)
+			if len(deletion[co]) == 0 {
+				continue
+			}
+			byRecord := map[int][]int{}
+			for rid, rec := range e.Store.All(rmName) {
+				if deletion[rmName][rid] {
+					continue
+				}
+				cur := NormalizeIDs(rec[fn])
+				var kept []int
+				for _, cid := range cur {
+					if !deletion[co][cid] {
+						kept = append(kept, cid)
+					}
+				}
+				if len(kept) != len(cur) {
+					byRecord[rid] = kept
+				}
+			}
+			// Group records by identical kept-list is overkill; write
+			// per record (lists are small in practice).
+			for rid, kept := range byRecord {
+				if kept == nil {
+					kept = []int{}
+				}
+				if err := e.Write(rmName, []int{rid}, Attrs{fn: kept}); err != nil {
+					return err
+				}
+			}
+		}
+	}
+
+	// --- mark dependents, then delete the whole closure -------------
+	for mName, idSet := range deletion {
+		m := e.Reg.Models[mName]
+		var delIDs []int
+		for id := range idSet {
+			delIDs = append(delIDs, id)
+		}
+		sort.Ints(delIDs)
+		for _, fn := range m.order {
+			e.mark(mName, fn, delIDs)
+		}
+		for _, id := range delIDs {
+			if err := e.Store.Delete(mName, id); err != nil {
+				return err
+			}
+		}
+		for k := range e.todo { // deleted records never get recomputed
+			if k.Model == mName {
+				for _, id := range delIDs {
+					delete(e.todo[k], id)
+				}
+			}
+		}
+	}
+	e.cleanupOrphanXMLIDs(deletion)
 	return nil
+}
+
+// cleanupOrphanXMLIDs deletes ir.model.data rows whose target record
+// was just deleted (F2 hygiene). Store-level deletes: no recursive
+// unlink/ondelete semantics for the xmlid rows themselves.
+func (e *Env) cleanupOrphanXMLIDs(deletion map[string]map[int]bool) {
+	if e.Reg.Models[XMLIDModel] == nil {
+		return
+	}
+	for model, idSet := range deletion {
+		if model == XMLIDModel || len(idSet) == 0 {
+			continue
+		}
+		for _, xid := range e.Store.Search(XMLIDModel, "model", model) {
+			rec, ok := e.Store.Get(XMLIDModel, xid)
+			if !ok {
+				continue
+			}
+			if resID, ok := ToInt(rec["res_id"]); ok && idSet[resID] {
+				_ = e.Store.Delete(XMLIDModel, xid)
+			}
+		}
+	}
 }
 
 // Flush drains pending recomputes in rank order (one batched call per

@@ -18,7 +18,7 @@ func suffix(s string) Method {
 }
 
 // catalog mirrors the go_sale prototype demo: base (mail.thread mixin +
-// res.partner), sale (extends res.partner, new sale.order mixing in
+// demo.customer), sale (extends demo.customer, new sale.order mixing in
 // mail.thread, sale.order.line with computes), sale_vip, sale_broken.
 func catalog() map[string]*Module {
 	base := &Module{Name: "base", Models: []ModelDef{
@@ -34,24 +34,24 @@ func catalog() map[string]*Module {
 			},
 		},
 		{
-			Name: "res.partner",
+			Name: "demo.customer",
 			Fields: []FieldDef{
 				{Name: "name", Type: "char", Attrs: Attrs{"required": true}},
 				{Name: "kind", Type: "selection", Attrs: Attrs{"selection": []string{"person", "company"}}},
 			},
 			Methods: map[string]Method{"display": func(c *Call, _ ...any) (any, error) {
-				return "Partner: " + fmt.Sprint(c.Get("name")), nil
+				return "Customer: " + fmt.Sprint(c.Get("name")), nil
 			}},
 		},
 	}}
 
 	sale := &Module{Name: "sale", Depends: []string{"base"}, Models: []ModelDef{
 		{
-			Inherit: []string{"res.partner"},
+			Inherit: []string{"demo.customer"},
 			Fields: []FieldDef{
 				{Name: "kind", Attrs: Attrs{"selection_add": []string{"customer"}}},
 				{Name: "order_ids", Type: "one2many",
-					Attrs: Attrs{"comodel": "sale.order", "inverse": "partner_id"}},
+					Attrs: Attrs{"comodel": "sale.order", "inverse": "customer_id"}},
 			},
 			Methods: map[string]Method{"display": suffix(" [customer]")},
 		},
@@ -59,7 +59,7 @@ func catalog() map[string]*Module {
 			Name:    "sale.order",
 			Inherit: []string{"mail.thread"},
 			Fields: []FieldDef{
-				{Name: "partner_id", Type: "many2one", Attrs: Attrs{"comodel": "res.partner"}},
+				{Name: "customer_id", Type: "many2one", Attrs: Attrs{"comodel": "demo.customer"}},
 				{Name: "line_ids", Type: "one2many",
 					Attrs: Attrs{"comodel": "sale.order.line", "inverse": "order_id"}},
 				{Name: "amount_total", Type: "float", Attrs: Attrs{
@@ -81,7 +81,7 @@ func catalog() map[string]*Module {
 	}}
 
 	vip := &Module{Name: "sale_vip", Depends: []string{"sale"}, Models: []ModelDef{{
-		Inherit: []string{"res.partner"},
+		Inherit: []string{"demo.customer"},
 		Fields: []FieldDef{
 			{Name: "name", Attrs: Attrs{"tracking": true}},
 		},
@@ -130,9 +130,13 @@ func TestUnknownModuleAndCycle(t *testing.T) {
 
 func TestExtensionSelectionAddAndPartialRedefinition(t *testing.T) {
 	reg := mustLoad(t, "sale_vip")
-	p := reg.Models["res.partner"]
-	sel, _ := p.Fields["kind"].Attrs["selection"].([]string)
-	if !reflect.DeepEqual(sel, []string{"person", "company", "customer"}) {
+	p := reg.Models["demo.customer"]
+	sel, _ := p.Fields["kind"].Attrs["selection"].([]SelectionOption)
+	if !reflect.DeepEqual(sel, []SelectionOption{
+		{Value: "person", Label: "person"},
+		{Value: "company", Label: "company"},
+		{Value: "customer", Label: "customer"},
+	}) {
 		t.Fatalf("selection = %v", sel)
 	}
 	if p.Fields["kind"].Type != "selection" {
@@ -145,7 +149,7 @@ func TestExtensionSelectionAddAndPartialRedefinition(t *testing.T) {
 		t.Fatalf("Touched = %v", p.Fields["name"].Touched)
 	}
 	if _, ok := p.Fields["order_ids"]; !ok {
-		t.Fatal("sale must add order_ids to res.partner")
+		t.Fatal("sale must add order_ids to demo.customer")
 	}
 	if !reflect.DeepEqual(p.MethodChain("display"), []string{"base", "sale", "sale_vip"}) {
 		t.Fatalf("display chain = %v", p.MethodChain("display"))
@@ -172,20 +176,20 @@ func TestMixinCopiesFieldsAndMethods(t *testing.T) {
 func TestSuperChainDispatch(t *testing.T) {
 	reg := mustLoad(t, "sale_vip")
 	env := NewEnvironment(reg)
-	env.SeedRecord("res.partner", 1, Attrs{"name": "Ada"})
-	out, err := env.Invoke("res.partner", []int{1}, "display")
+	env.SeedRecord("demo.customer", 1, Attrs{"name": "Ada"})
+	out, err := env.Invoke("demo.customer", []int{1}, "display")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out != "Partner: Ada [customer] *VIP*" {
+	if out != "Customer: Ada [customer] *VIP*" {
 		t.Fatalf("display = %v", out)
 	}
 	// Without sale_vip installed the outer layer is absent.
 	reg2 := mustLoad(t, "sale")
 	env2 := NewEnvironment(reg2)
-	env2.SeedRecord("res.partner", 1, Attrs{"name": "Ada"})
-	out, _ = env2.Invoke("res.partner", []int{1}, "display")
-	if out != "Partner: Ada [customer]" {
+	env2.SeedRecord("demo.customer", 1, Attrs{"name": "Ada"})
+	out, _ = env2.Invoke("demo.customer", []int{1}, "display")
+	if out != "Customer: Ada [customer]" {
 		t.Fatalf("display (base+sale) = %v", out)
 	}
 }
@@ -230,7 +234,7 @@ func TestFieldDSLHelpers(t *testing.T) {
 	if f := Char("name", Attrs{"required": true}); f.Type != "char" || f.Attrs["required"] != true {
 		t.Fatalf("Char = %+v", f)
 	}
-	if f := Many2one("partner_id", "res.partner", nil); f.Attrs["comodel"] != "res.partner" {
+	if f := Many2one("customer_id", "demo.customer", nil); f.Attrs["comodel"] != "demo.customer" {
 		t.Fatalf("Many2one = %+v", f)
 	}
 	if f := One2many("line_ids", "sale.order.line", "order_id", nil); f.Attrs["inverse"] != "order_id" {
@@ -246,8 +250,8 @@ func TestFieldDSLHelpers(t *testing.T) {
 }
 
 func TestDump(t *testing.T) {
-	out := mustLoad(t, "sale_vip").Dump("res.partner")
-	for _, want := range []string{"model res.partner", "base -> sale -> sale_vip", "display"} {
+	out := mustLoad(t, "sale_vip").Dump("demo.customer")
+	for _, want := range []string{"model demo.customer", "base -> sale -> sale_vip", "display"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("Dump missing %q:\n%s", want, out)
 		}

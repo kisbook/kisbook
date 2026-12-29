@@ -368,8 +368,31 @@ func (e *Env) isChildOf(model string, id int, field string, val, want any) bool 
 	return false
 }
 
+// isArchived reports whether a stored record is archived
+// (active == false) on a model that has a boolean active field.
+func (e *Env) isArchived(model string, rec Attrs) bool {
+	m := e.Reg.Models[model]
+	if m == nil {
+		return false
+	}
+	f, ok := m.Fields["active"]
+	if !ok || f.Type != "boolean" {
+		return false
+	}
+	v, present := rec["active"]
+	if !present {
+		return false
+	}
+	if b, isBool := v.(bool); isBool {
+		return !b
+	}
+	return isNumeric(v) && ToFloat(v) == 0
+}
+
 // SearchDomain returns ids matching a domain (prefix, implicit AND),
-// in ascending id order.
+// in ascending id order. Unless Env.IncludeArchived is set, archived
+// (active=false) records are excluded — Odoo's default active_test
+// semantics. Direct Read by id is unaffected.
 func (e *Env) SearchDomain(model string, domain []any) ([]int, error) {
 	if e.Reg.Models[model] == nil {
 		return nil, fmt.Errorf("unknown model %q", model)
@@ -384,6 +407,11 @@ func (e *Env) SearchDomain(model string, domain []any) ([]int, error) {
 	}
 	var ids []int
 	for _, id := range e.AllIDs(model) {
+		if !e.IncludeArchived {
+			if rec, ok := e.Store.Get(model, id); ok && e.isArchived(model, rec) {
+				continue
+			}
+		}
 		if node.eval(e, model, id) {
 			ids = append(ids, id)
 		}
@@ -392,10 +420,16 @@ func (e *Env) SearchDomain(model string, domain []any) ([]int, error) {
 }
 
 // OrderIDs sorts ids by an Odoo order string ("name desc, id").
+// When order is empty the model's _order default applies; with no
+// model default, ids sort ascending.
 func (e *Env) OrderIDs(model string, ids []int, order string) {
 	if strings.TrimSpace(order) == "" {
-		sort.Ints(ids)
-		return
+		if m := e.Reg.Models[model]; m != nil && strings.TrimSpace(m.Order) != "" {
+			order = m.Order
+		} else {
+			sort.Ints(ids)
+			return
+		}
 	}
 	type term struct {
 		field string

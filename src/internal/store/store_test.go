@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"fmt"
+	"os"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -17,20 +18,29 @@ const testDB = "godoo_test_backend"
 
 // setupPG creates the scratch DB via the server's own EnsureDatabase,
 // initializes schema, and registers cleanup (pool close, then drop).
-// Skips when PostgreSQL is unavailable.
+// Skips when PostgreSQL is unavailable — unless
+// GODOO_REQUIRE_INTEGRATION=1 (scripts/check.sh), where a missing
+// PostgreSQL fails the gate instead of silently skipping (F7.1).
 func setupPG(t *testing.T) (*config.Config, *pgxpool.Pool) {
 	t.Helper()
+	skip := func(format string, args ...any) {
+		t.Helper()
+		if os.Getenv("GODOO_REQUIRE_INTEGRATION") == "1" {
+			t.Fatalf(format, args...)
+		}
+		t.Skipf(format, args...)
+	}
 	cfg, err := config.Load([]string{"-c", "../../console.conf", "-d", testDB})
 	if err != nil {
-		t.Skipf("load test config: %v", err)
+		skip("load test config: %v", err)
 	}
 	ctx := context.Background()
 	if err := store.EnsureDatabase(ctx, cfg); err != nil {
-		t.Skipf("postgres unavailable, skipping: %v", err)
+		skip("postgres unavailable, skipping: %v", err)
 	}
 	pool, err := store.InitSchema(ctx, cfg)
 	if err != nil {
-		t.Skipf("init schema: %v", err)
+		skip("init schema: %v", err)
 	}
 	t.Cleanup(func() {
 		pool.Close()

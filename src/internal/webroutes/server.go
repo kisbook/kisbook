@@ -28,9 +28,9 @@ var loginTemplate string
 
 // Server holds the dependencies of the web handlers.
 type Server struct {
-	Cfg      *config.Config
-	Registry *orm.Registry
-	Sessions session.Store
+	Cfg            *config.Config
+	Registry       *orm.Registry
+	Sessions       session.Store
 	NewEnvironment func() *orm.Env
 	// BeginTx, when set, runs each mutating RPC in one transaction
 	// (commit on success, rollback on error). Nil = autocommit env.
@@ -63,6 +63,7 @@ func New(cfg *config.Config, reg *orm.Registry, sessions session.Store, newEnv f
 
 // Register mounts all web routes on mux.
 func (s *Server) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /", s.handleRoot)
 	mux.HandleFunc("GET /web/login", s.handleLoginPage)
 	mux.HandleFunc("POST /web/login", s.handleLoginPost)
 	mux.HandleFunc("GET /web", s.handleWebClient)
@@ -86,6 +87,16 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /web/manifest.webmanifest", s.handleWebManifest)
 	mux.HandleFunc("GET /web/assets/{file}", s.handleAssetBundle)
 	mux.HandleFunc("GET /web/bundle/{bundle}", s.handleBundle)
+	mux.HandleFunc("POST /web/export/formats", s.handleExportFormats)
+	mux.HandleFunc("POST /web/export/get_fields", s.handleExportGetFields)
+	mux.HandleFunc("POST /web/export/namelist", s.handleExportNamelist)
+	mux.HandleFunc("POST /web/export/csv", func(w http.ResponseWriter, r *http.Request) {
+		s.handleExportDownload(w, r, "csv")
+	})
+	mux.HandleFunc("POST /web/export/xlsx", func(w http.ResponseWriter, r *http.Request) {
+		s.handleExportDownload(w, r, "xlsx")
+	})
+	mux.HandleFunc("POST /web/import/load_records", s.handleImportLoadRecords)
 	mux.HandleFunc("POST /web/action/load", s.handleActionLoad)
 	mux.HandleFunc("POST /web/action/load_breadcrumbs", s.handleLoadBreadcrumbs)
 	mux.HandleFunc("POST /web/webclient/version_info", s.handleVersionInfo)
@@ -102,8 +113,24 @@ func (s *Server) Register(mux *http.ServeMux) {
 // fixed default password "admin"). Idempotent: never resets an existing
 // admin's password.
 func SeedAdmin(env *orm.Env) error {
-	if ids := env.Store.Search("res.users", "login", "admin"); len(ids) > 0 {
+	register := func(uid, companyID int) error {
+		if err := env.RegisterXMLID("base", "user_admin", "res.users", uid); err != nil {
+			return fmt.Errorf("register base.user_admin: %w", err)
+		}
+		if companyID != 0 {
+			if err := env.RegisterXMLID("base", "main_company", "res.company", companyID); err != nil {
+				return fmt.Errorf("register base.main_company: %w", err)
+			}
+		}
 		return nil
+	}
+	if ids := env.Store.Search("res.users", "login", "admin"); len(ids) > 0 {
+		uid := ids[0]
+		companyID := 0
+		if rec, ok := env.Store.Get("res.users", uid); ok {
+			companyID, _ = orm.ToInt(rec["company_id"])
+		}
+		return register(uid, companyID)
 	}
 	companyID, err := env.Create("res.company", orm.Attrs{"name": "My Company"})
 	if err != nil {
@@ -113,13 +140,14 @@ func SeedAdmin(env *orm.Env) error {
 	if err != nil {
 		return fmt.Errorf("hash admin password: %w", err)
 	}
-	if _, err := env.Create("res.users", orm.Attrs{
+	uid, err := env.Create("res.users", orm.Attrs{
 		"login": "admin", "password": hash, "name": "Administrator",
 		"company_id": companyID,
-	}); err != nil {
+	})
+	if err != nil {
 		return fmt.Errorf("seed admin user: %w", err)
 	}
-	return nil
+	return register(uid, companyID)
 }
 
 // AuthenticateUser checks login/password against res.users records.

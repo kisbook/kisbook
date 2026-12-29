@@ -72,9 +72,9 @@ func mustFlush(t *testing.T, env *Env) {
 
 func TestComputeCreateAndCascade(t *testing.T) {
 	env := mustEnv(t)
-	env.SeedRecord("res.partner", 1, Attrs{"name": "Ada"})
-	o1 := mustCreate(t, env, "sale.order", Attrs{"partner_id": 1})
-	o2 := mustCreate(t, env, "sale.order", Attrs{"partner_id": 1})
+	env.SeedRecord("demo.customer", 1, Attrs{"name": "Ada"})
+	o1 := mustCreate(t, env, "sale.order", Attrs{"customer_id": 1})
+	o2 := mustCreate(t, env, "sale.order", Attrs{"customer_id": 1})
 	mustFlush(t, env)
 
 	mustCreate(t, env, "sale.order.line", Attrs{"order_id": o1, "qty": 2.0, "price": 10.0})
@@ -174,7 +174,7 @@ func TestCRUDValidationErrors(t *testing.T) {
 	if err := env.Write("sale.order", []int{id}, Attrs{"nope": 1}); err == nil {
 		t.Fatal("write unknown field must error")
 	}
-	if err := env.Write("sale.order", []int{987654}, Attrs{"partner_id": 1}); err == nil {
+	if err := env.Write("sale.order", []int{987654}, Attrs{"customer_id": 1}); err == nil {
 		t.Fatal("write missing record must error")
 	}
 	if err := env.Write("no.such", []int{id}, Attrs{}); err == nil {

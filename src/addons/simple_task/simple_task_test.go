@@ -1,11 +1,37 @@
 package simpletask
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"godoo/internal/addons/base"
 	"godoo/internal/orm"
 )
+
+// loadManifestData mirrors the server boot path (F2): read this addon's
+// manifest.json and load its Data+Demo files through the generic loader.
+func loadManifestData(t *testing.T, env *orm.Env) {
+	t.Helper()
+	raw, err := os.ReadFile("manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var man orm.Manifest
+	if err := json.Unmarshal(raw, &man); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range append(append([]string{}, man.Data...), man.Demo...) {
+		content, err := os.ReadFile(filepath.Join(".", rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := orm.LoadDataFile(env, man.Name, rel, content); err != nil {
+			t.Fatalf("load %s: %v", rel, err)
+		}
+	}
+}
 
 func testEnv(t *testing.T) *orm.Env {
 	t.Helper()
@@ -83,9 +109,7 @@ func TestSeedIdempotent(t *testing.T) {
 		}
 		return out
 	}
-	if err := Seed(env); err != nil {
-		t.Fatal(err)
-	}
+	loadManifestData(t, env)
 	first := counts()
 	want := map[string]int{
 		"ir.ui.view": 17, "ir.actions.act_window": 4, "ir.ui.menu": 4,
@@ -97,9 +121,7 @@ func TestSeedIdempotent(t *testing.T) {
 			t.Fatalf("after seed %s = %d, want %d (all: %v)", model, first[model], w, first)
 		}
 	}
-	if err := Seed(env); err != nil {
-		t.Fatal(err)
-	}
+	loadManifestData(t, env)
 	second := counts()
 	for model, w := range want {
 		if second[model] != w {
@@ -118,5 +140,17 @@ func TestSeedIdempotent(t *testing.T) {
 	}
 	if total != 600.0 {
 		t.Fatalf("seeded line subtotals sum = %v, want 600", total)
+	}
+	// XML seed ids are registered as real xmlids.
+	model, pid, ok := env.XMLIDLookup("simple_task.project_website")
+	if !ok || model != "simple.project" {
+		t.Fatalf("simple_task.project_website lookup = %q,%d,%v", model, pid, ok)
+	}
+	if got := env.Read("simple.project", pid, "name"); got != "Website Relaunch" {
+		t.Fatalf("simple_task.project_website name = %v", got)
+	}
+	// EnsureXMLID prefers the registered seed xmlid over a synthetic one.
+	if xid, ok := env.EnsureXMLID("simple.project", pid); !ok || xid != "simple_task.project_website" {
+		t.Fatalf("EnsureXMLID(project) = %q,%v", xid, ok)
 	}
 }

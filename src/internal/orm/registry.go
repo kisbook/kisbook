@@ -33,14 +33,90 @@ type FieldDef struct {
 // the layer defined by an earlier module.
 type Method func(c *Call, args ...any) (any, error)
 
+// SelectionOption is one value/label pair of a selection field. The
+// composed registry always stores selections in this canonical form.
+type SelectionOption struct {
+	Value string
+	Label string
+}
+
+// Opt builds a labelled selection option.
+func Opt(value, label string) SelectionOption {
+	return SelectionOption{Value: value, Label: label}
+}
+
+// UniqueConstraint declares that the tuple of Fields must be unique
+// across all records of a model (SQL UNIQUE semantics, archived records
+// included). Enforced by the engine in Create/Write (see validate.go).
+type UniqueConstraint struct {
+	Fields []string
+}
+
 // ModelDef is one module's declaration about a model.
 type ModelDef struct {
-	Name    string   // _name ("" = pure extension of Inherit[0])
-	Inherit []string // _inherit
-	Fields  []FieldDef
-	Methods map[string]Method
+	Name        string   // _name ("" = pure extension of Inherit[0])
+	Inherit     []string // _inherit
+	Fields      []FieldDef
+	Methods     map[string]Method
+	Description string // _description (display name in metadata)
+	Order       string // _order ("name desc, id"); "" = id ascending
 
-	Constrains []Constraint // @api.constrains
+	Constrains []Constraint       // @api.constrains
+	Unique     []UniqueConstraint // SQL-style UNIQUE tuples
+}
+
+// normalizeSelection converts any accepted selection declaration form
+// ([]string, []SelectionOption, [][2]string, []any of string/pairs) to
+// canonical []SelectionOption. ok=false when v is not a known form.
+func normalizeSelection(v any) (opts []SelectionOption, ok bool) {
+	switch sel := v.(type) {
+	case []SelectionOption:
+		return append([]SelectionOption(nil), sel...), true
+	case []string:
+		for _, s := range sel {
+			opts = append(opts, SelectionOption{Value: s, Label: s})
+		}
+		return opts, true
+	case [][2]string:
+		for _, p := range sel {
+			opts = append(opts, SelectionOption{Value: p[0], Label: p[1]})
+		}
+		return opts, true
+	case []any:
+		for _, e := range sel {
+			switch p := e.(type) {
+			case string:
+				opts = append(opts, SelectionOption{Value: p, Label: p})
+			case []any:
+				if len(p) != 2 {
+					return nil, false
+				}
+				val, _ := p[0].(string)
+				lab, _ := p[1].(string)
+				opts = append(opts, SelectionOption{Value: val, Label: lab})
+			case [2]string:
+				opts = append(opts, SelectionOption{Value: p[0], Label: p[1]})
+			case SelectionOption:
+				opts = append(opts, p)
+			default:
+				return nil, false
+			}
+		}
+		return opts, true
+	}
+	return nil, false
+}
+
+// selectionOptions returns the canonical options of a field, accepting
+// legacy non-canonical storage as a fallback.
+func selectionOptions(f *Field) []SelectionOption {
+	if f == nil {
+		return nil
+	}
+	if opts, ok := normalizeSelection(f.Attrs["selection"]); ok {
+		return opts
+	}
+	return nil
 }
 
 // Module is an addon: a named bundle of model definitions with dependencies.
@@ -70,13 +146,21 @@ type layer struct {
 // Model is a composed model: fields merged across modules, method chains
 // ordered oldest module first (last element is the outermost layer).
 type Model struct {
-	Name    string
-	Fields  map[string]*Field
-	order   []string
-	methods map[string][]layer
-	Mods    []string
+	Name        string
+	Fields      map[string]*Field
+	Description string // composed _description (last non-empty wins)
+	Order       string // composed _order (last non-empty wins)
+	order       []string
+	methods     map[string][]layer
+	Mods        []string
 
 	constraints []Constraint
+	unique      []UniqueConstraint
+}
+
+// UniqueConstraints returns the model's UNIQUE declarations.
+func (m *Model) UniqueConstraints() []UniqueConstraint {
+	return append([]UniqueConstraint(nil), m.unique...)
 }
 
 // FieldOrder returns field names in definition order.
@@ -142,7 +226,57 @@ func LoadRegistry(all map[string]*Module, install []string) (*Registry, error) {
 	if err := r.buildDependencyTriggers(); err != nil {
 		return nil, err
 	}
+	if err := r.validateModelMetadata(); err != nil {
+		return nil, err
+	}
 	return r, nil
+}
+
+// validateModelMetadata checks F1 metadata that must fail at load, not
+// at runtime: ondelete values, UNIQUE field existence, _order fields.
+func (r *Registry) validateModelMetadata() error {
+	validOnDelete := map[string]bool{
+		"": true, "cascade": true, "set null": true,
+		"restrict": true, "no action": true,
+	}
+	for _, mn := range r.sortedModelNames() {
+		m := r.Models[mn]
+		for _, fn := range m.order {
+			f := m.Fields[fn]
+			if od, _ := f.Attrs["ondelete"].(string); !validOnDelete[od] {
+				return fmt.Errorf("%s.%s: invalid ondelete %q (want cascade|set null|restrict|no action)",
+					mn, fn, od)
+			}
+		}
+		for _, u := range m.unique {
+			if len(u.Fields) == 0 {
+				return fmt.Errorf("%s: unique constraint with no fields", mn)
+			}
+			for _, fn := range u.Fields {
+				if _, ok := m.Fields[fn]; !ok {
+					return fmt.Errorf("%s: unique constraint references unknown field %q", mn, fn)
+				}
+			}
+		}
+		if strings.TrimSpace(m.Order) != "" {
+			for _, part := range strings.Split(m.Order, ",") {
+				fs := strings.Fields(strings.TrimSpace(part))
+				if len(fs) == 0 {
+					continue
+				}
+				first := strings.Split(fs[0], ".")[0]
+				if first != "id" {
+					if _, ok := m.Fields[first]; !ok {
+						return fmt.Errorf("%s: _order references unknown field %q", mn, fs[0])
+					}
+				}
+				if len(fs) > 1 && !strings.EqualFold(fs[1], "asc") && !strings.EqualFold(fs[1], "desc") {
+					return fmt.Errorf("%s: _order direction %q must be asc or desc", mn, fs[1])
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // sortModulesByDependencies returns installed modules in deterministic
@@ -243,6 +377,13 @@ func (m *Model) addAuditFields() {
 // inheritMixin copies a parent's fields and method chains underneath the
 // target's.
 func (m *Model) inheritMixin(p *Model) {
+	if m.Description == "" {
+		m.Description = p.Description
+	}
+	if m.Order == "" {
+		m.Order = p.Order
+	}
+	m.unique = append(append([]UniqueConstraint(nil), p.unique...), m.unique...)
 	for _, fn := range p.order {
 		if _, ok := m.Fields[fn]; ok {
 			continue
@@ -274,7 +415,14 @@ func (m *Model) applyModelLayer(module string, d ModelDef) {
 	for name, fn := range d.Methods {
 		m.methods[name] = append(m.methods[name], layer{module, fn})
 	}
+	if d.Description != "" {
+		m.Description = d.Description
+	}
+	if d.Order != "" {
+		m.Order = d.Order
+	}
 	m.constraints = append(m.constraints, d.Constrains...)
+	m.unique = append(m.unique, d.Unique...)
 	m.Mods = append(m.Mods, module)
 }
 
@@ -292,10 +440,16 @@ func (m *Model) mergeFieldDefinition(module string, fd FieldDef) {
 	}
 	for k, v := range fd.Attrs {
 		if k == "selection_add" {
-			cur, _ := f.Attrs["selection"].([]string)
-			add, _ := v.([]string)
-			f.Attrs["selection"] = append(append([]string(nil), cur...), add...)
+			cur, _ := normalizeSelection(f.Attrs["selection"])
+			add, _ := normalizeSelection(v)
+			f.Attrs["selection"] = append(append([]SelectionOption(nil), cur...), add...)
 			continue
+		}
+		if k == "selection" {
+			if opts, ok := normalizeSelection(v); ok {
+				f.Attrs[k] = opts
+				continue
+			}
 		}
 		f.Attrs[k] = v
 	}
@@ -372,6 +526,10 @@ type Env struct {
 	Store Store
 	// UID is the current user for audit fields (0 = system/no user).
 	UID int
+	// IncludeArchived disables the active=false search filter (F1.3).
+	// Zero value = filtering on, matching Odoo's default active_test.
+	// RPC context active_test=false maps to IncludeArchived=true.
+	IncludeArchived bool
 
 	todo     map[fieldKey]map[int]bool // pending recomputes
 	checks   map[pendingConstraint]map[int]bool
@@ -474,7 +632,8 @@ func (r *Registry) Dump(model string) string {
 		return fmt.Sprintf("unknown model %q\n", model)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "model %s  (layers: %s)\n", m.Name, strings.Join(m.Mods, " -> "))
+	fmt.Fprintf(&b, "model %s  (layers: %s) description=%q order=%q unique=%v\n",
+		m.Name, strings.Join(m.Mods, " -> "), m.Description, m.Order, m.unique)
 	for _, fn := range m.order {
 		f := m.Fields[fn]
 		fmt.Fprintf(&b, "  field  %-16s %-9s %v  touched by %v\n", f.Name, f.Type, f.Attrs, f.Touched)

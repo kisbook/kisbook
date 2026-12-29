@@ -125,7 +125,6 @@ var defaultBundles = map[string][]Entry{
 		file("web/static/src/webclient/actions/reports/*.xml"),
 		file("web/static/src/scss/ace.scss"),
 		file("web/static/src/scss/base_document_layout.scss"),
-		file("base/static/src/scss/res_partner.scss"),
 		file("base/static/src/scss/res_users.scss"),
 		file("web/static/src/views/form/button_box/*.scss"),
 		remove("web/static/src/**/*.dark.scss"),

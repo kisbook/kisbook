@@ -17,6 +17,31 @@ func Extend(name string) ModelBuilder {
 	return ModelBuilder{def: ModelDef{Inherit: []string{name}, Methods: map[string]Method{}}}
 }
 
+// Description sets the model's _description (metadata/display name).
+func (b ModelBuilder) Description(s string) ModelBuilder {
+	b.def.Description = s
+	return b
+}
+
+// Order sets the model's default _order string ("name desc, id"),
+// applied by searches that pass no explicit order.
+func (b ModelBuilder) Order(s string) ModelBuilder {
+	b.def.Order = s
+	return b
+}
+
+// Unique declares a UNIQUE constraint over fields (single-field form).
+func (b ModelBuilder) Unique(field string) ModelBuilder {
+	b.def.Unique = append(b.def.Unique, UniqueConstraint{Fields: []string{field}})
+	return b
+}
+
+// UniqueOn declares a composite UNIQUE constraint over fields.
+func (b ModelBuilder) UniqueOn(fields ...string) ModelBuilder {
+	b.def.Unique = append(b.def.Unique, UniqueConstraint{Fields: append([]string(nil), fields...)})
+	return b
+}
+
 // Mixin adds inherited models whose fields and methods are copied
 // underneath this layer.
 func (b ModelBuilder) Mixin(names ...string) ModelBuilder {

@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
@@ -16,6 +17,11 @@ func TestRedisStore(t *testing.T) {
 	defer client.Close()
 	ctx := context.Background()
 	if err := client.Ping(ctx).Err(); err != nil {
+		// scripts/check.sh sets GODOO_REQUIRE_INTEGRATION=1 so a missing
+		// Redis fails the gate instead of silently skipping (F7.1).
+		if os.Getenv("GODOO_REQUIRE_INTEGRATION") == "1" {
+			t.Fatalf("redis unreachable (integration required): %v", err)
+		}
 		t.Skipf("redis unreachable: %v", err)
 	}
 	if err := client.FlushDB(ctx).Err(); err != nil {

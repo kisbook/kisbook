@@ -50,12 +50,10 @@ func TestBuilderDSL(t *testing.T) {
 		t.Fatalf("total_estimate = %v, want 2.5", got)
 	}
 
-	// Check constraint rejects a blank name at Flush.
-	if _, err := env.Create("b.task", Attrs{"name": "", "project_id": proj}); err != nil {
-		t.Fatal(err)
-	}
-	if err := env.Flush(); err == nil {
-		t.Fatal("blank task name passed Flush, want constraint error")
+	// Required validation rejects a blank name at Create (F1), before
+	// the Check constraint would ever run at Flush.
+	if _, err := env.Create("b.task", Attrs{"name": "", "project_id": proj}); err == nil {
+		t.Fatal("blank task name passed Create, want required error")
 	}
 
 	// Transition moves open -> done once, then rejects a second call.

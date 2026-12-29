@@ -10,12 +10,27 @@ import (
 // Manifest is an addon's manifest.json: metadata DiscoverModules reads to
 // find and instantiate registered addon modules. The "package" field is
 // informational; factories are registered in code via RegisterModule
-// (addon packages' init), never loaded from disk.
+// (addon packages' init), never loaded from disk. Data/Demo list the
+// addon's data files (relative to Dir), loaded in order at boot by the
+// generic data loader (see data_loader.go); both lists are loaded every
+// boot today (demo gating is a deferred decision — FRAMEWORK_PLAN F2).
 type Manifest struct {
-	Name    string   `json:"name"`
-	Depends []string `json:"depends"`
-	Modules []string `json:"modules"`
-	Package string   `json:"package"`
+	Name        string   `json:"name"`
+	Depends     []string `json:"depends"`
+	Modules     []string `json:"modules"`
+	Package     string   `json:"package"`
+	Data        []string `json:"data"`
+	Demo        []string `json:"demo"`
+	Version     string   `json:"version,omitempty"`
+	Summary     string   `json:"summary,omitempty"`
+	Category    string   `json:"category,omitempty"`
+	License     string   `json:"license,omitempty"`
+	Application bool     `json:"application,omitempty"`
+	AutoInstall bool     `json:"auto_install,omitempty"`
+
+	// Dir is the addon's on-disk directory, filled by DiscoverModules
+	// (not part of manifest.json). Data/Demo paths are relative to it.
+	Dir string `json:"-"`
 }
 
 // ModuleFactory builds one module's definitions.
@@ -59,6 +74,7 @@ func DiscoverModules(addonsRoot string) (map[string]*Module, []Manifest, error) 
 		if err := json.Unmarshal(data, &manifest); err != nil {
 			return nil, nil, fmt.Errorf("parse %s: %w", path, err)
 		}
+		manifest.Dir = filepath.Dir(path)
 		if manifest.Name == "" || len(manifest.Modules) == 0 {
 			return nil, nil, fmt.Errorf("invalid manifest %s", path)
 		}

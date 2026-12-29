@@ -16,61 +16,65 @@ import (
 func Module() *orm.Module {
 	return Addon("simple_task", []string{"base"},
 
-		Define("simple.category").Fields(
+		Define("simple.category").Description("Simple Category").Order("complete_name").Fields(
 			Str("name").Required(),
-			Str("complete_name").Computed(completeName, "name", "parent_id.complete_name"),
-			Ref("parent_id", "simple.category"),
+			Str("complete_name").String("Full Name").Computed(completeName, "name", "parent_id.complete_name"),
+			Ref("parent_id", "simple.category").String("Parent Category").OnDelete("cascade"),
 			Str("parent_path"),
-			Many("child_ids", "simple.category", "parent_id"),
+			Many("child_ids", "simple.category", "parent_id").String("Subcategories"),
 		),
 
-		Define("simple.project").Fields(
+		Define("simple.project").Description("Simple Project").Order("name").Fields(
 			Str("name").Required(),
-			Whole("color").Default(0),
-			Ref("user_id", "res.users"),
-			Pick("state", "planning", "ongoing", "on_hold", "done").Required().Default("planning"),
-			Day("date_start"),
-			Day("date_deadline"),
-			Many("task_ids", "simple.task", "project_id"),
-			Whole("task_count").Computed(taskCount, "task_ids"),
+			Whole("color").String("Color Index").Default(0),
+			Ref("user_id", "res.users").String("Responsible"),
+			PickL("state",
+				Opt("planning", "Planning"), Opt("ongoing", "Ongoing"),
+				Opt("on_hold", "On Hold"), Opt("done", "Done")).Required().Default("planning"),
+			Day("date_start").String("Start Date"),
+			Day("date_deadline").String("Deadline"),
+			Many("task_ids", "simple.task", "project_id").String("Tasks"),
+			Whole("task_count").String("Task Count").Computed(taskCount, "task_ids"),
 			Bool("active").Default(true),
 		),
 
-		Define("simple.tag").Fields(
+		Define("simple.tag").Description("Simple Tag").Order("name").Fields(
 			Str("name").Required(),
-			Whole("color").Default(0),
+			Whole("color").String("Color Index").Default(0),
 		),
 
-		Define("simple.task").Fields(
+		Define("simple.task").Description("Simple Task").Order("id desc").Fields(
 			Str("name").Required(),
 			LongTextBuilder("description"),
-			Pick("priority", "low", "normal", "high").Required().Default("normal"),
+			PickL("priority",
+				Opt("low", "Low"), Opt("normal", "Normal"), Opt("high", "High")).Required().Default("normal"),
 			Bool("done").Default(false),
 			Day("deadline"),
-			Ref("user_id", "res.users"),
+			Ref("user_id", "res.users").String("Assignee"),
 			Bool("active").Default(true),
-			Ref("project_id", "simple.project"),
-			Many2Many("tag_ids", "simple.tag"),
-			Many("line_ids", "simple.task.line", "task_id"),
-			Pick("kanban_state", "normal", "blocked", "done").Required().Default("normal"),
-			Time("planned_start"),
-			Time("planned_end"),
-			Number("estimate"),
-			Whole("color").Default(0),
+			Ref("project_id", "simple.project").String("Project").OnDelete("set null"),
+			Many2Many("tag_ids", "simple.tag").String("Tags"),
+			Many("line_ids", "simple.task.line", "task_id").String("Lines"),
+			PickL("kanban_state",
+				Opt("normal", "Normal"), Opt("blocked", "Blocked"), Opt("done", "Done")).Required().Default("normal"),
+			Time("planned_start").String("Planned Start"),
+			Time("planned_end").String("Planned End"),
+			Number("estimate").String("Estimate (hours)"),
+			Whole("color").String("Color Index").Default(0),
 			// Binary attachments storage is deferred; fields exist so
 			// views/specs referencing them resolve.
-			Binary("photo"),
-			Binary("document"),
-			Str("document_filename"),
+			Binary("photo").String("Photo"),
+			Binary("document").String("Document"),
+			Str("document_filename").String("Document Filename"),
 		),
 
-		Define("simple.task.line").Fields(
-			Ref("task_id", "simple.task").Required(),
+		Define("simple.task.line").Description("Simple Task Line").Order("id").Fields(
+			Ref("task_id", "simple.task").String("Task").Required().OnDelete("cascade"),
 			Str("name").Required(),
-			Number("qty").Default(1.0),
-			Number("price_unit").Default(0.0),
-			Ref("currency_id", "res.currency"),
-			Monetary("subtotal").Computed(subtotal, "qty", "price_unit").
+			Number("qty").String("Quantity").Default(1.0),
+			Number("price_unit").String("Unit Price").Default(0.0),
+			Ref("currency_id", "res.currency").String("Currency"),
+			Monetary("subtotal").String("Subtotal").Computed(subtotal, "qty", "price_unit").
 				Attrs("currency_field", "currency_id"),
 		),
 	)

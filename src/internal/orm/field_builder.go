@@ -39,7 +39,18 @@ func Day(name string) FieldBuilder { return newField(name, "date") }
 func Time(name string) FieldBuilder { return newField(name, "datetime") }
 
 // Pick creates a selection field builder with the provided allowed options.
+// Labels default to the values; use PickL for distinct labels.
 func Pick(name string, options ...string) FieldBuilder {
+	opts := make([]SelectionOption, len(options))
+	for i, o := range options {
+		opts[i] = SelectionOption{Value: o, Label: o}
+	}
+	return newField(name, "selection", "selection", opts)
+}
+
+// PickL creates a selection field builder with labelled options, e.g.
+// PickL("state", Opt("planning", "Planning"), Opt("on_hold", "On Hold")).
+func PickL(name string, options ...SelectionOption) FieldBuilder {
 	return newField(name, "selection", "selection", options)
 }
 
@@ -66,6 +77,27 @@ func Image(name string) FieldBuilder { return newField(name, "image") }
 
 // Monetary creates a monetary field builder.
 func Monetary(name string) FieldBuilder { return newField(name, "monetary") }
+
+// String sets the field's UI label (fields_get "string").
+func (b FieldBuilder) String(label string) FieldBuilder {
+	b.def.Attrs = With(b.def.Attrs, "string", label)
+	return b
+}
+
+// Help sets the field's help tooltip text (fields_get "help").
+func (b FieldBuilder) Help(text string) FieldBuilder {
+	b.def.Attrs = With(b.def.Attrs, "help", text)
+	return b
+}
+
+// OnDelete sets the many2one referential action on target deletion:
+// "cascade", "set null", "restrict" or "no action". When unset, the
+// engine default is: set null for optional fields, restrict for
+// required fields (see Env.Unlink).
+func (b FieldBuilder) OnDelete(action string) FieldBuilder {
+	b.def.Attrs = With(b.def.Attrs, "ondelete", action)
+	return b
+}
 
 // Required marks the field as required in its metadata.
 func (b FieldBuilder) Required() FieldBuilder {

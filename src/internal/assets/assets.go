@@ -6,6 +6,7 @@ package assets
 import (
 	"bytes"
 	"context"
+	"embed"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
@@ -23,6 +24,14 @@ import (
 	"time"
 )
 
+// Prebuilt CSS bundles (F7.2): generated at build time by
+// cmd/genassets (dev-only, may shell out to libsass via the reference
+// venv) and committed under generated/. The server binary serves these
+// verbatim and never execs Python at runtime.
+//
+//go:embed generated/*.css generated/manifest.json
+var generatedEmbed embed.FS
+
 // Provider generates bundles from the web and base static trees.
 // Roots are filesystems rooted at each module's static/ directory.
 type Provider struct {
@@ -31,17 +40,22 @@ type Provider struct {
 	files   []string // all bundle paths, sorted: "web/static/...", "base/static/..."
 	cache   map[string][]byte
 	mu      sync.Mutex
+	// generated serves prebuilt CSS bundles (see generatedEmbed).
+	generated fs.FS
 	// realRoots maps module -> absolute static dir on disk (for the
-	// libsass worker); empty when running from embedded FS only.
+	// libsass worker used by cmd/genassets only); empty in the server
+	// binary, which must never invoke a SCSS compiler at runtime.
 	realRoots map[string]string
 }
 
 // NewProvider builds a Provider over the given static roots.
 func NewProvider(webStatic, baseStatic fs.FS) (*Provider, error) {
+	genFS, _ := fs.Sub(generatedEmbed, "generated")
 	p := &Provider{
-		roots:   map[string]fs.FS{"web": webStatic, "base": baseStatic},
-		bundles: defaultBundles,
-		cache:   map[string][]byte{},
+		roots:     map[string]fs.FS{"web": webStatic, "base": baseStatic},
+		bundles:   defaultBundles,
+		cache:     map[string][]byte{},
+		generated: genFS,
 	}
 	for mod, root := range p.roots {
 		if root == nil {
@@ -623,8 +637,11 @@ type scssSource struct {
 // and splits the output back per-file by marker comments. Returns
 // (chunks, ok); ok=false when no compiler is available or compilation fails.
 func (p *Provider) compileSCSS(sources []scssSource) (map[string]string, bool) {
+	if len(p.realRoots) == 0 {
+		return nil, false
+	}
 	python := libsassPythonPath()
-	if python == "" || len(p.realRoots) == 0 {
+	if python == "" {
 		return nil, false
 	}
 	webDir := p.realRoots["web"]
@@ -648,7 +665,11 @@ func (p *Provider) compileSCSS(sources []scssSource) (map[string]string, bool) {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		slog.Warn("libsass compilation failed, falling back", "err", err, "detail", strings.TrimSpace(stderr.String())[:min(400, len(stderr.String()))])
+		detail := strings.TrimSpace(stderr.String())
+		if len(detail) > 400 {
+			detail = detail[:400]
+		}
+		slog.Warn("libsass compilation failed, falling back", "err", err, "detail", detail)
 		return nil, false
 	}
 	return splitCompiledCSS(stdout.String()), true
@@ -670,7 +691,73 @@ func splitCompiledCSS(css string) map[string]string {
 	return out
 }
 
+// BundleNames returns all bundle names, sorted.
+func (p *Provider) BundleNames() []string {
+	names := make([]string, 0, len(p.bundles))
+	for n := range p.bundles {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// generateCSS is the runtime path: serve the prebuilt bundle committed
+// by cmd/genassets (F7.2). The server binary never invokes a SCSS
+// compiler. A missing prebuilt bundle falls back to plain CSS +
+// bootstrap (with a loud warning naming the regen command) — this is
+// also what synthetic test providers exercise.
 func (p *Provider) generateCSS(name string) ([]byte, error) {
+	if p.generated != nil && !strings.Contains(name, "/") && !strings.Contains(name, "..") {
+		if content, err := fs.ReadFile(p.generated, name+".css"); err == nil {
+			return content, nil
+		}
+	}
+	slog.Warn("css bundle not prebuilt; serving bootstrap fallback (regenerate: go run ./cmd/genassets)", "bundle", name)
+	return p.generateCSSUncompiled(name)
+}
+
+// GenerateCSSBundle compiles a bundle's CSS from SCSS sources right now
+// via the libsass worker. Dev-tool only (cmd/genassets): it is the sole
+// caller of the compiler path, so the server binary does not link it.
+func (p *Provider) GenerateCSSBundle(name string) ([]byte, error) {
+	return p.generateCSSCompiled(name)
+}
+
+func (p *Provider) generateCSSUncompiled(name string) ([]byte, error) {
+	files, err := p.resolve(name, map[string]bool{})
+	if err != nil {
+		return nil, err
+	}
+	var parts []string
+	skippedSCSS := 0
+	bootstrapInserted := false
+	for _, f := range files {
+		switch {
+		case strings.HasSuffix(f, ".css"):
+			content, err := p.readFile(f)
+			if err != nil {
+				slog.Warn("asset missing, skipping", "file", f, "err", err)
+				continue
+			}
+			parts = append(parts, fmt.Sprintf("/* %s */\n%s", f, p.rewriteCSSURLs(string(content), f)))
+		case strings.HasSuffix(f, ".scss"):
+			skippedSCSS++
+			if !bootstrapInserted {
+				bootPath := "web/static/lib/bootstrap/dist/css/bootstrap.css"
+				if content, err := p.readFile(bootPath); err == nil {
+					parts = append(parts, "/* bootstrap fallback (no sass available) */\n"+p.rewriteCSSURLs(string(content), bootPath))
+					bootstrapInserted = true
+				}
+			}
+		}
+	}
+	if skippedSCSS > 0 {
+		slog.Warn("css bundle skipped scss files (not prebuilt)", "bundle", name, "count", skippedSCSS)
+	}
+	return []byte(strings.Join(parts, "\n")), nil
+}
+
+func (p *Provider) generateCSSCompiled(name string) ([]byte, error) {
 	files, err := p.resolve(name, map[string]bool{})
 	if err != nil {
 		return nil, err

@@ -115,6 +115,19 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, sanitizeRedirect(redirect), http.StatusSeeOther)
 }
 
+// handleRoot serves the bare "/" entry point (README: "Open
+// http://localhost:8070"). Registered as the GET catch-all, so it must
+// preserve 404 semantics for every unmatched path; only "/" itself is
+// delegated to the web client entry (login redirect when
+// unauthenticated, app shell when authenticated — same as /web).
+func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	s.handleWebClient(w, r)
+}
+
 func (s *Server) handleWebClient(w http.ResponseWriter, r *http.Request) {
 	sess, user, uid, authed := s.authedSession(r)
 	if !authed {
@@ -259,13 +272,10 @@ func (s *Server) sessionInfo(env *orm.Env, user orm.Attrs, uid int) map[string]a
 		"user_settings":        map[string]any{},
 		"server_version":       "19.0",
 		"server_version_info":  []any{19, 0, 0, "final", 0, ""},
-		"support_url":          "https://github.com/lucyjones2059/Godoo",
+		"support_url":          "https://github.com/GodooERP/Godoo",
 		"name":                 name,
 		"username":             login,
 		"quick_login":          true,
-		"partner_write_date":   nil,
-		"partner_display_name": name,
-		"partner_id":           nil,
 		"web.base.url":         "",
 		"active_ids_limit":     20000,
 		"numbering_system":     false,

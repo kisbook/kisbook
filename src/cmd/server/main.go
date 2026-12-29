@@ -15,12 +15,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
+	"sort"
 	"syscall"
 	"time"
 
+	_ "godoo/addons/simple_task" // registers its module factory via init()
 	"godoo/internal/addons/base"
-	"godoo/addons/simple_task"
 	"godoo/internal/addons/web"
 	"godoo/internal/assets"
 	"godoo/internal/config"
@@ -91,6 +93,33 @@ func loggingHandler(next http.Handler) http.Handler {
 	})
 }
 
+// loadManifestData loads each loaded module's manifest Data+Demo files
+// (in dependency order, listed order) through the generic data loader.
+// Demo files load every boot for now (F2 preserves prior behavior;
+// demo gating is an open decision in docs/FRAMEWORK_PLAN.md). Files are
+// read from the addon's on-disk directory recorded at discovery.
+func loadManifestData(env *orm.Env, loaded []string, byName map[string]orm.Manifest) error {
+	for _, name := range loaded {
+		man, ok := byName[name]
+		if !ok {
+			continue
+		}
+		files := append(append([]string{}, man.Data...), man.Demo...)
+		for _, rel := range files {
+			path := filepath.Join(man.Dir, rel)
+			content, err := os.ReadFile(path)
+			if err != nil {
+				return fmt.Errorf("read data file %s (module %s): %w", path, name, err)
+			}
+			if err := orm.LoadDataFile(env, name, rel, content); err != nil {
+				return fmt.Errorf("load data file %s (module %s): %w", path, name, err)
+			}
+			slog.Info("loaded data file", "module", name, "file", rel)
+		}
+	}
+	return env.Flush()
+}
+
 func logLevel(s string) slog.Level {
 	switch s {
 	case "debug":
@@ -135,11 +164,21 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("discover modules: %w", err)
 	}
+	manifestsByName := map[string]orm.Manifest{}
 	for _, manifest := range manifests {
+		manifestsByName[manifest.Name] = manifest
 		slog.Info("discovered addon", "name", manifest.Name,
-			"depends", manifest.Depends, "modules", manifest.Modules)
+			"depends", manifest.Depends, "modules", manifest.Modules,
+			"data", manifest.Data, "demo", manifest.Demo)
 	}
-	reg, err := orm.LoadRegistry(discovered, []string{"base", "simple_task"})
+	// Install every discovered module (factories are compiled in; the
+	// directory scan decides the set — F2 removed the hardcoded list).
+	install := make([]string, 0, len(discovered))
+	for name := range discovered {
+		install = append(install, name)
+	}
+	sort.Strings(install)
+	reg, err := orm.LoadRegistry(discovered, install)
 	if err != nil {
 		return fmt.Errorf("load registry: %w", err)
 	}
@@ -151,7 +190,7 @@ func run() error {
 	if err := webroutes.SeedMetadata(newEnv(), reg.Loaded); err != nil {
 		return err
 	}
-	if err := simpletask.Seed(newEnv()); err != nil {
+	if err := loadManifestData(newEnv(), reg.Loaded, manifestsByName); err != nil {
 		return err
 	}
 
@@ -193,8 +232,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	realWebDir, realBaseDir := assets.DefaultRealDirs()
-	assetProvider, err := assets.NewProviderWithDirs(webStaticFS, baseStaticFS, realWebDir, realBaseDir)
+	// Embedded-only provider (F7.2): CSS bundles are prebuilt by
+	// cmd/genassets and embedded; the server never invokes a SCSS
+	// compiler (or Python) at runtime.
+	assetProvider, err := assets.NewProvider(webStaticFS, baseStaticFS)
 	if err != nil {
 		return err
 	}

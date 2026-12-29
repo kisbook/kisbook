@@ -12,6 +12,12 @@ composed into a registry at boot.
 Status: **working end-to-end MVP** — login, menus, CRUD with computed
 fields/constraints/onchange, and the `simple_task` demo module in
 list/kanban/calendar/pivot/graph views, all persisted in PostgreSQL.
+Engine correctness (referential actions, validation, archiving, UNIQUE,
+model metadata) and manifest-driven data loading (XML/CSV, xmlid upsert,
+import by external ID) landed as framework phases F1–F2 — see
+[`docs/FRAMEWORK_PLAN.md`](docs/FRAMEWORK_PLAN.md); module-development
+docs are in [`docs/develop.md`](docs/develop.md), known gaps in
+[`docs/GAP.md`](docs/GAP.md).
 
 ## Principles
 
@@ -30,19 +36,20 @@ list/kanban/calendar/pivot/graph views, all persisted in PostgreSQL.
 
 | Area | State |
 |---|---|
-| ORM registry | `_inherit` extension, prototype mixins, partial field redefinition, `selection_add`, `Super()` method chains, `@depends` paths validated at load time, implicit audit fields |
-| Engine | CRUD, defaults (incl. `DefaultFn`), sequences, ranked batched computes with cascade (`Flush`), `@api.constrains`, many2one/one2many/many2many (x2many commands 0–6), domain compiler, basic `onchange` |
+| ORM registry | `_inherit` extension, prototype mixins, partial field redefinition, `selection_add`, `Super()` method chains, `@depends` paths validated at load time, implicit audit fields, `_order`/`_description`, labelled selections (`PickL`), `ondelete` validated at load |
+| Engine | CRUD, defaults (incl. `DefaultFn`), sequences, ranked batched computes with cascade (`Flush`), `@api.constrains`, UNIQUE constraints, server-side required/selection validation, `ondelete` cascade/set-null/restrict (default: optional→set null, required→restrict), `active` archiving filter, many2one/one2many/many2many (x2many commands 0–6), domain compiler, basic `onchange` |
+| Module data | Manifest `data`/`demo` XML+CSV loader with xmlid upsert-on-change and `noupdate`, import by external ID (`Env.UpsertByXMLID`, `POST /web/import/load_records`), xmlid orphan cleanup |
 | Storage | Generic JSONB rows in PostgreSQL behind an `orm.Store` interface (in-memory store for tests) |
 | Web client | Sessions/login (pbkdf2, sid rotation, CSRF, password-fingerprint invalidation), `call_kw` + path-style variant, `call_button`, `get_views` with xpath inheritance, `load_menus`, `action/load` (act_window), translations/version endpoints |
 | Sessions | **Redis-backed** (survive restarts), in-memory store for tests |
-| Assets | Boot-time bundler: JS ESM → `odoo.define` transpiler, XML template registration, SCSS compiled with libsass; lazy bundles served via `/web/bundle/<name>` (calendar/graph/pivot) |
+| Assets | Boot-time bundler: JS ESM → `odoo.define` transpiler, XML template registration; **CSS prebuilt at build time** (`cmd/genassets`, committed under `internal/assets/generated/` — the server never invokes Python/a SCSS compiler at runtime); lazy bundles served via `/web/bundle/<name>` (calendar/graph/pivot) |
 | Demo app | `simple_task` (tasks/projects/tags/categories/lines with computes), Users admin, My Preferences incl. Change Password wizard |
 
 **Not yet:** ACL/record rules (any authenticated user currently has full
-model access), PDF/reports, realtime bus, cron, binary attachments,
-import/export, multi-database. Pivot/graph data endpoints
-(`web_read_group`, `formatted_read_group`) are implemented; ACL arrives in a
-later phase.
+model access), PDF/reports, realtime bus, cron, binary attachments, the
+OWL import wizard, multi-database. Pivot/graph data endpoints
+(`web_read_group`, `formatted_read_group`) are implemented; ACL arrives in
+framework phase F3 (see Roadmap).
 
 ## Quick start
 
@@ -111,7 +118,9 @@ curl http://127.0.0.1:8070/health
 # {"database":"godoo_backend","port":8070,"status":"ok"}
 ```
 
-Open http://localhost:8070 — login `admin` / `admin`.
+Open http://localhost:8070 — the bare `/` redirects to the login page
+(`/web/login`) when unauthenticated and to the app shell when logged in —
+login `admin` / `admin` on a freshly created database.
 
 Stop a background instance:
 
@@ -148,7 +157,7 @@ cmd/server ── boot: config → DB ensure → schema → DiscoverModules → 
    ├── internal/orm         Registry + engine (see below)
    ├── internal/store       PostgreSQL JSONB store (orm.Store impl)
    ├── internal/session     Session records: RedisStore (+ MemoryStore for tests)
-   ├── internal/assets      JS/SCSS/XML bundler (libsass via reference venv)
+   ├── internal/assets      JS/CSS/XML bundler (CSS prebuilt by cmd/genassets, embedded)
    ├── internal/config      console.conf layering (CLI > file > defaults)
    └── internal/auth        pbkdf2 password hashing
         │
@@ -199,7 +208,8 @@ func subtotal(r Rec) any { return r.Num("qty") * r.Num("price_unit") }
 ```json
 // addons/simple_task/manifest.json
 { "name": "simple_task", "depends": ["base"],
-  "modules": ["simple_task"], "package": "godoo/addons/simple_task" }
+  "modules": ["simple_task"], "package": "godoo/addons/simple_task",
+  "data": ["views/simple_task_views.xml"], "demo": ["data/demo_data.xml"] }
 ```}
 
 ```go
@@ -213,6 +223,12 @@ supported — the built-in `base` module uses it. Both produce the same
 runtime metadata: partial field definitions merge across modules
 (Odoo-style), method layers chain with `InvokeSuper`, and `@depends` paths
 are validated when the registry loads, not at runtime.
+
+At boot, every discovered module is installed and its manifest
+`data`/`demo` files are loaded (XML records/menuitems or CSV, xmlid
+upsert — edit the file, reboot, changes apply). The only `main.go` touch
+for a new addon is the blank import that registers its factory. Full
+tutorial + API reference: [`docs/develop.md`](docs/develop.md).
 
 ### Storage design
 
@@ -255,7 +271,8 @@ curl http://127.0.0.1:8070/health
 tail -f /tmp/opencode/godoo-redis.log   # if started via nohup (see Quick start)
 
 go vet ./...
-go test ./...     # 67 tests; store/session integration tests use local PG + Redis
+go test ./...     # 91 test functions (+1 build-tagged contract test); store/session integration tests use local PG + Redis
+./scripts/check.sh  # full gate: fmt+vet+tests+integration+genassets freshness+contract+smoke
 gofmt -w .
 ```
 
@@ -266,17 +283,24 @@ how the form-button endpoint was found.
 
 ## Roadmap
 
-- ACLs and record rules (`ir.model.access` / `ir.rule`)
-- Full `res.partner` and the `sale` business module
-- Batch relation loading (avoid N+1 in nested `web_read`)
-- Binary attachments, import/export
-- PDF reports, email/templates, realtime bus, cron workers
-- Persistent regression harness: API contract tests against Godoo (:8070),
-  plus headless-browser smoke tests
+- **F3:** ACLs and record rules (`ir.model.access` / `ir.rule`, groups)
+- **F4:** Compute completeness (non-stored/related/inverse, `_parent_store`)
+  and store performance (batch relation loading, search pushdown)
+- The `sale` business module (after F3/F4; contacts/partners are future
+  addons, not framework core)
+- **F5:** Binary attachments, web/RPC completeness (action types,
+  onchange hardening, per-addon assets/controllers)
+- **F6:** PDF reports, email/templates, realtime bus, cron workers
+- ~~**F7:** Persistent regression harness + drop the Python-venv SCSS
+  runtime dependency~~ ✅ done 2026-12-29 (`scripts/check.sh`, contract
+  comparison vs Python, headless smoke, prebuilt CSS, trimmed static,
+  schema migration runner — see `docs/F7_STUDY.md`)
 
-See `PLAN.md` for the phased status report and `TODO.md` for the task list;
-`AGENTS.md` records the locked design constraints and verified dev
-environment.
+See `docs/FRAMEWORK_PLAN.md` for the phased framework plan, `docs/GAP.md`
+for the module-development gap analysis, `docs/develop.md` for the
+developer guide, `PLAN.md` for the project report, and `TODO.md` for the
+task list; `AGENTS.md` records the locked design constraints and verified
+dev environment.
 
 ## License
 

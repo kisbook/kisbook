@@ -22,7 +22,20 @@ type rpcErr struct {
 
 func (e *rpcErr) Error() string { return e.msg }
 
-func withEnvResult(s *Server, uid int, fn func(env *orm.Env) (any, error)) (any, error) {
+// applyContext maps Odoo RPC context keys onto the Env. Currently:
+// active_test=false includes archived records (F1.3).
+func applyContext(env *orm.Env, ctx map[string]any) {
+	if ctx == nil {
+		return
+	}
+	if v, ok := ctx["active_test"]; ok {
+		if b, isBool := v.(bool); isBool && !b {
+			env.IncludeArchived = true
+		}
+	}
+}
+
+func withEnvResultCtx(s *Server, uid int, ctx map[string]any, fn func(env *orm.Env) (any, error)) (any, error) {
 	if s.BeginTx != nil {
 		env, commit, rollback, err := s.BeginTx()
 		if err != nil {
@@ -30,6 +43,7 @@ func withEnvResult(s *Server, uid int, fn func(env *orm.Env) (any, error)) (any,
 		}
 		defer func() { _ = rollback() }() // no-op after successful commit
 		env.UID = uid
+		applyContext(env, ctx)
 		res, err := fn(env)
 		if err != nil {
 			return nil, err
@@ -41,7 +55,12 @@ func withEnvResult(s *Server, uid int, fn func(env *orm.Env) (any, error)) (any,
 	}
 	env := s.NewEnvironment()
 	env.UID = uid
+	applyContext(env, ctx)
 	return fn(env)
+}
+
+func withEnvResult(s *Server, uid int, fn func(env *orm.Env) (any, error)) (any, error) {
+	return withEnvResultCtx(s, uid, nil, fn)
 }
 
 type callKWParams struct {
@@ -82,7 +101,7 @@ func (s *Server) handleCallKW(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	result, err := withEnvResult(s, uid, func(env *orm.Env) (any, error) {
+	result, err := withEnvResultCtx(s, uid, params.Context, func(env *orm.Env) (any, error) {
 		return s.dispatchCallKW(env, params)
 	})
 	if err == nil && strings.HasPrefix(r.URL.Path, "/web/dataset/call_button") {
@@ -524,6 +543,9 @@ func fieldsGet(reg *orm.Registry, model string) map[string]any {
 		if v, ok := fd.Attrs["string"].(string); ok && v != "" {
 			def["string"] = v
 		}
+		if v, ok := fd.Attrs["help"].(string); ok && v != "" {
+			def["help"] = v
+		}
 		if v, ok := fd.Attrs["selection"]; ok {
 			def["selection"] = selectionPairs(v)
 		}
@@ -565,11 +587,20 @@ func fieldsGet(reg *orm.Registry, model string) map[string]any {
 }
 
 // selectionPairs normalizes a selection attribute to Python's
-// fields_get format: [[value, label], ...]. Plain []string values
-// become [value, value] pairs.
+// fields_get format: [[value, label], ...]. Canonical
+// []orm.SelectionOption values keep their labels; plain []string
+// values become [value, value] pairs.
 func selectionPairs(v any) any {
 	var out []any
 	switch sel := v.(type) {
+	case []orm.SelectionOption:
+		for _, o := range sel {
+			label := o.Label
+			if label == "" {
+				label = o.Value
+			}
+			out = append(out, []any{o.Value, label})
+		}
 	case []string:
 		for _, value := range sel {
 			out = append(out, []any{value, value})
@@ -581,6 +612,12 @@ func selectionPairs(v any) any {
 				out = append(out, []any{e, e})
 			case []any:
 				out = append(out, e)
+			case orm.SelectionOption:
+				label := e.Label
+				if label == "" {
+					label = e.Value
+				}
+				out = append(out, []any{e.Value, label})
 			}
 		}
 	default:

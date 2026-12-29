@@ -61,7 +61,7 @@ var knownKeys = map[string]bool{
 	"http_port": true, "xmlrpc_port": true, "addons_path": true,
 	"log_level": true, "logrotate": true, "csv_internal_sep": true,
 	"data_dir": true, "server_wide_modules": true, "without_demo": true,
-	"with_demo": true,
+	"with_demo":  true,
 	"redis_host": true, "redis_port": true, "redis_password": true,
 }
 
@@ -78,7 +78,7 @@ var flagCanonical = map[string]string{
 	"log_level": "log_level", "log-level": "log_level",
 	"addons_path": "addons_path", "addons-path": "addons_path",
 	"admin_passwd": "admin_passwd",
-	"redis_host": "redis_host", "redis_port": "redis_port",
+	"redis_host":   "redis_host", "redis_port": "redis_port",
 	"redis_password": "redis_password",
 }
 
@@ -88,17 +88,17 @@ func Load(args []string) (*Config, error) {
 	cfg := Defaults()
 
 	var (
-		cliConfigPath  string
-		cliDBName      string
-		cliHTTPPort    int
-		cliDBHost      string
-		cliDBPort      int
-		cliDBUser      string
-		cliDBPassword  string
-		cliDBList      bool
-		cliLogLevel    string
-		cliAddonsPath  string
-		cliAdminPasswd string
+		cliConfigPath    string
+		cliDBName        string
+		cliHTTPPort      int
+		cliDBHost        string
+		cliDBPort        int
+		cliDBUser        string
+		cliDBPassword    string
+		cliDBList        bool
+		cliLogLevel      string
+		cliAddonsPath    string
+		cliAdminPasswd   string
 		cliRedisHost     string
 		cliRedisPort     int
 		cliRedisPassword string

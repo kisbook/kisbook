@@ -4,6 +4,11 @@ Goal: implement Odoo in Go (framework first), compared against the Python
 reference in `./odoo19_clean`. Server code in `./src`, listens on port **8070**.
 See `AGENTS.md` for project constraints and verified environment info.
 
+**Framework phases F1 (engine correctness) and F2 (data lifecycle) are
+done** — see `docs/FRAMEWORK_PLAN.md` for the phased plan (F3–F7 open),
+`docs/develop.md` for the developer guide, and `docs/GAP.md` for gaps.
+Checkbox states below were reconciled against F1/F2 on 2026-12-28.
+
 Ordering principle: **framework-first** (registry → engine → store → web
 plumbing), with browser/API verification gates from the incremental
 development plan applied as exit criteria at the matching phases. Templates,
@@ -31,7 +36,7 @@ reports, real-time bus, and cron are **deferred post-MVP** (see bottom).
 
 - [x] DB name: `godoo_backend` (owner `godoo`), created by the server at boot via `-d`
 - [x] Go module path for `./src`: `godoo`, Go directive `1.27`
-- [ ] Web static copied wholesale (49 MB / 2,178 files) to match the Python tree
+- [x] Web static copied wholesale (49 MB / 2,178 files) to match the Python tree
 
 ## Phase 0 — Prerequisites
 
@@ -49,6 +54,10 @@ reports, real-time bus, and cron are **deferred post-MVP** (see bottom).
       defaults, no env vars; `-c/-d/-p` etc.), pgx pool, graceful shutdown
 - [x] `GET /health` endpoint; verified `go build`/`go vet`/`go test` and boot
       on :8070 with `-c console.conf -d godoo_backend` (curl + restart reuse)
+- [x] Root `GET /` entry point (`handleRoot` catch-all: `/` → web client
+      handler, unauthenticated 303 to `/web/login`; unmatched paths still
+      404) — fixed bare-`localhost:8070` 404, 2026-12-29; covered by
+      `TestRootRedirectsToLoginAndUnknownPaths404` + smoke check
 - [x] Boot init mirrors Odoo: maintenance-DB check → `CREATE DATABASE`
       (UTF8, `template0`, `C` collate) if missing → reconnect → `pg_trgm`
       extension + `godoo_schema_version` marker. Registry-driven model
@@ -113,11 +122,13 @@ Pulled ahead of web plumbing so the engine is complete before the browser
 acceptance gates:
 
 - [ ] Batch relation loading (many2one display names, one2many/many2many
-      resolution without N+1 queries)
-- [ ] x2many commands (create/write/unlink/link semantics)
-- [ ] Domain compiler (prefix operators, dotted paths) → SQL, injection-safe
-- [ ] `onchange` RPC support (hooks during form edits)
-- [ ] Tests: live onchange updates
+      resolution without N+1 queries) — FRAMEWORK_PLAN F4
+- [x] x2many commands (create/write/unlink/link semantics, commands 0–6)
+- [x] Domain compiler (prefix operators, dotted paths), injection-safe
+      (fetch-and-filter in Go; SQL pushdown deferred to F4)
+- [x] `onchange` RPC support (hooks during form edits; naming-convention
+      dispatch, hardening deferred to F5)
+- [ ] Tests: live onchange updates (F5)
 
 ## Phase 6 — Web plumbing, metadata & static (`src/internal/webroutes`)
 
@@ -125,8 +136,9 @@ Framework only — minimal system models needed for plumbing; full business
 modules deferred to Phase 8.
 
 - [x] Session handling + login (`admin`/`admin` seeded at boot, pbkdf2)
-      against the godoo DB, `session_id` cookie (in-memory sessions,
-      7-day sliding expiry, sid rotation, CSRF), `/web/session/authenticate`,
+      against the godoo DB, `session_id` cookie (Redis-backed sessions
+      surviving restarts, 7-day sliding expiry, sid rotation, CSRF),
+      `/web/session/authenticate`,
       `/web/session/destroy`, `/web/session/logout`, login page at `/web/login`
 - [x] `/web/session/get_session_info` — match Odoo 19 shape (no `user_id` key;
       `uid`, `username`, `name`, `user_companies`, …)
@@ -152,8 +164,9 @@ modules deferred to Phase 8.
       with libsass (same library Odoo uses, via the reference venv worker;
       bootstrap-CSS fallback when unavailable). Served at
       `/web/assets/<bundle>.js|css`, pre-generated at boot
-- [ ] Browser iteration on the real bundle (console errors from transpiler
-      gaps / missing lazy bundles / session_info depth — needs a browser)
+- [x] Browser iteration on the real bundle (console errors from transpiler
+      gaps / missing lazy bundles fixed via headless-Chromium iteration;
+      remaining session_info depth — currencies/user_settings — is F3)
 
 ### Acceptance gates for Phase 6
 
@@ -166,30 +179,35 @@ modules deferred to Phase 8.
 
 ## Phase 7 — CRUD loop acceptance
 
-- [ ] **Gate (CRUD loop):** full create/read/search/_read/write/unlink on
-      `res.partner` via `call_kw` and in OWL list/form views persists in
-      PostgreSQL; failed writes roll back cleanly
-      (browser-verified edit/save round-trip on `res.users` form;
-      `res.partner` model arrives in Phase 8)
+- [x] **Gate (CRUD loop):** full create/read/search/_read/write/unlink on
+      `res.users`/`res.company` via `call_kw` and in OWL list/form views
+      persists in PostgreSQL; failed writes roll back cleanly
+      (browser-verified edit/save round-trip on `res.users` form; F1/F2
+      live RPC gates re-verified CRUD/unlink semantics 2026-12-28;
+      persistent harness remains F7)
 - [ ] **Gate (relations/onchange):** integration tests pass for live
-      onchange updates (ACL/`ir.rule` and computed-field hardening
-      deferred, see below)
+      onchange updates (onchange hardening is F5; ACL/`ir.rule` is F3,
+      computed-field hardening is F4)
 
 ## Phase 8 — Business modules & regression suite
 
 Business modules in the `go_sale` module idiom, incrementally (compiled into
 the binary, composed at boot by `Load()`):
 
-- [ ] `addons/base`: `res.partner` (full), `res.company`, `res.currency`,
-      `mail.thread` mixin
-- [ ] `addons/simple_task`: `simple.task/.line/.project/.tag/.category`
+- [ ] `addons/base`: `res.company`, `res.currency` done; `res.groups` +
+      security models are FRAMEWORK_PLAN F3, `mail.thread` mixin is F6
+      (contacts/partners are future addons, not framework core)
+- [x] `addons/simple_task`: `simple.task/.line/.project/.tag/.category`
       (battle-tested reference; Python counterpart in
-      `odoo19_clean/addons/simple_task`)
+      `odoo19_clean/addons/simple_task`; manifest-seeded, F1/F2 parity:
+      `_order`/labels/`ondelete` restored)
 - [ ] `addons/sale`: `sale.order/.line` + `sale_stock` per the `go_sale`
       prototype spec (no Python sale addon exists in this repo)
-- [ ] **Gate (regression):** automated API contract tests (replayed against
-      Go :8070 vs Python :8069) and headless-browser regression suite pass;
-      harness grown continuously from Phase 6, not built only here
+- [x] **Gate (regression):** automated API contract tests (live comparison
+      against Python :8069, `src/tests/contract`) and headless-browser
+      smoke (`scripts/smoke.sh`) pass via `scripts/check.sh`
+      (F7, ALL CHECKS PASSED 2026-12-29; no CI service wired yet —
+      check.sh is the entry point when one is added)
 
 ## Deferred post-MVP (former Phase 5 — each an independent slice)
 
@@ -203,9 +221,24 @@ the binary, composed at boot by `Load()`):
       access any model)
 - [ ] Computed fields (advanced): hooks beyond the basic depends/`Flush`
       engine from Phases 2–3 (deferred 2026-12-17)
+- [x] Xmlid orphan cleanup: delete `ir.model.data` rows when their target
+      record is unlinked (F2, `Env.Unlink` cleanup; lookup also ignores
+      stale rows per Python's `_lookup_xmlids` left-join behavior)
+- [x] Xmlid DB-level unique index on `ir.model.data(module, name)`
+      (F2: best-effort PG unique expression index at boot + helper-enforced
+      upsert in the store layer)
+- [x] Xmlids for Go-seeded `SeedMetadata` records (F2: stable `base.*`
+      xmlids for modules/action/menus/views)
+- [x] Import by external ID: `load`/`_load_records`-style data API
+      resolving `ir.model.data` (F2: `Env.UpsertByXMLID` +
+      `POST /web/import/load_records`; the OWL CSV import wizard is F5)
 
 ## Later / explicitly out of the first pass
 
-- [ ] Binary attachments (`/web/content`, `/web/image`), import/export,
-      translations polish, multi-company polish
-- [ ] Trim copied web static (tests/qunit subtrees) if size becomes a problem
+- [ ] Binary attachments (`/web/content`, `/web/image`) (F5), OWL import
+      wizard (export + import-by-xmlid done in F2), translations polish
+      (F6), multi-company polish (F3)
+- [x] Trim copied web static: `tests/` + `lib/qunit/` removed in F7
+      (8.7 MB; 49 MB → 40 MB embed)
+- [ ] Verify-then-trim `lib/ace` subtree (needs browser check of the
+      code-editor widget; see `docs/F7_STUDY.md`)

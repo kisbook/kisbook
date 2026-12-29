@@ -189,7 +189,7 @@ func TestLoginFlowAndSessionRPC(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `"username":"admin"`) {
 		t.Fatalf("authed get_session_info: %s", rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), `"support_url":"https://github.com/lucyjones2059/Godoo"`) {
+	if !strings.Contains(rec.Body.String(), `"support_url":"https://github.com/GodooERP/Godoo"`) {
 		t.Fatalf("support_url must point at the Godoo repo: %s", rec.Body.String())
 	}
 

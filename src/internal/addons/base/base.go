@@ -43,6 +43,37 @@ func Module() *orm.Module {
 			},
 		},
 		{
+			// External identifiers (Python ir.model.data): module.name
+			// uniquely identifies a record for import/export/sync.
+			// complete_name is maintained by orm.RegisterXMLID /
+			// EnsureXMLID. No noupdate flag (deliberate simplification:
+			// boot seeding always rebinds).
+			Name: "ir.model.data",
+			Fields: []orm.FieldDef{
+				{Name: "module", Type: "char", Attrs: orm.Attrs{"default": ""}},
+				{Name: "name", Type: "char", Attrs: orm.Attrs{"required": true, "string": "External Identifier"}},
+				{Name: "model", Type: "char", Attrs: orm.Attrs{"required": true}},
+				{Name: "res_id", Type: "integer", Attrs: orm.Attrs{"required": true}},
+				{Name: "complete_name", Type: "char"},
+			},
+		},
+		{
+			// Saved export templates (list-view Export dialog).
+			Name: "ir.exports",
+			Fields: []orm.FieldDef{
+				{Name: "name", Type: "char", Attrs: orm.Attrs{"string": "Export Name"}},
+				{Name: "resource", Type: "char"},
+				{Name: "export_fields", Type: "one2many", Attrs: orm.Attrs{"comodel": "ir.exports.line", "inverse": "export_id", "string": "Export ID"}},
+			},
+		},
+		{
+			Name: "ir.exports.line",
+			Fields: []orm.FieldDef{
+				{Name: "name", Type: "char", Attrs: orm.Attrs{"string": "Field Name"}},
+				{Name: "export_id", Type: "many2one", Attrs: orm.Attrs{"comodel": "ir.exports", "ondelete": "cascade"}},
+			},
+		},
+		{
 			Name: "ir.module.module",
 			Fields: []orm.FieldDef{
 				{Name: "name", Type: "char", Attrs: orm.Attrs{"required": true}},
@@ -93,7 +124,6 @@ func Module() *orm.Module {
 				{Name: "lang", Type: "char", Attrs: orm.Attrs{"default": "en_US"}},
 				{Name: "active", Type: "boolean", Attrs: orm.Attrs{"default": true}},
 				{Name: "company_id", Type: "many2one", Attrs: orm.Attrs{"comodel": "res.company"}},
-				{Name: "partner_id", Type: "many2one", Attrs: orm.Attrs{"comodel": "res.partner"}},
 				{Name: "tz", Type: "char", Attrs: orm.Attrs{"default": "UTC"}},
 				{Name: "tz_offset", Type: "char", Attrs: orm.Computed("_compute_tz_offset", "tz")},
 				// Image fields (image mixin in Python); values are binary
@@ -103,8 +133,7 @@ func Module() *orm.Module {
 				{Name: "avatar_512", Type: "image"},
 				{Name: "avatar_1024", Type: "image"},
 				{Name: "image_1920", Type: "image"},
-				// Preferences-form fields (email/phone/signature are
-				// partner-related in Python; plain fields here).
+				// Preferences-form fields, stored directly on the user.
 				{Name: "email", Type: "char"},
 				{Name: "phone", Type: "char"},
 				{Name: "signature", Type: "text"},
